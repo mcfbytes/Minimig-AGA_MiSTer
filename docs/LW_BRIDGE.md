@@ -90,6 +90,8 @@ preprocesses to nothing and leaves no macro defined; `MISTER_OCRAM` alone still 
 | `MISTER_LW_SAVE0_LBA_BITS` | 32 | its LBA bits kept, crossed and compared, 1-32 |
 | `MISTER_LW_SAVE1_SLOT`, `_WSRC`, `_EXTENT`, `_FRAME`, `_LBA_BITS` | absent, 256, 32 | save slot 1 (slot index 2), likewise |
 | `MISTER_LW_LANE` | absent | with `MISTER_LW`: builds the frame lane (LANE block) and its link front, `lw_link` |
+| `MISTER_LW_WORDS` | absent | PROVISIONAL. With `MISTER_LW`: the WORDS block (`lw_words.sv`) with this many roles, 1-15, and the core's `LW_WORDS_*` ports |
+| `MISTER_LW_KBM_CODES` | 0 | PROVISIONAL. The key store's code set in PAD K9 bits 2:1: 0 PS/2, 1 the core's own (Minimig: Amiga keycodes) |
 
 A save slot is declared by its `_SLOT` macro, needs its `_WSRC` and needs `MISTER_LW_SECTOR_SLOT` too. **An
 unservable geometry stops the build** (in synthesis too), naming the undefined module
@@ -318,11 +320,12 @@ bitstream builds, so an entry's index (and its PENDING, OWNED and OPEN bits) dep
 
 | kind | block | version | offset / size | CAUSE | LINE | CAUSE_BITS | kind words |
 |---|---|---|---|---|---|---|---|
-| 1 | PAD | `0x00010001` | `0x40000` / `0x40000` | 0 | 0 | 0 | K0-K7: the honoured-opcode bitmap (K0 `0x040F000C`, K1 `0x20000000`; with `MISTER_LW_KBM`, PROVISIONAL, K0 `0x040F003C` and K2 `0x00000040`); K8 `{event FIFO, keyed slots}` = `0x00100018` in every build; K9 bit 0: the link's pad arms are not built (`MISTER_DISABLE_SPI_PAD`), bit 1: its key, mouse and trigger arms are not built (`MISTER_DISABLE_SPI_KBM`, PROVISIONAL) |
+| 1 | PAD | `0x00010001` | `0x40000` / `0x40000` | 0 | 0 | 0 | K0-K7: the honoured-opcode bitmap (K0 `0x040F000C`, K1 `0x20000000`; with `MISTER_LW_KBM`, PROVISIONAL, K0 `0x040F003C` and K2 `0x00000040`); K8 `{event FIFO, keyed slots}` = `0x00100018` in every build; K9 bit 0: the link's pad arms are not built (`MISTER_DISABLE_SPI_PAD`), bits 2:1: the key store's code set (`MISTER_LW_KBM_CODES`, PROVISIONAL), bit 3: its key, mouse and trigger arms are not built (`MISTER_DISABLE_SPI_KBM`, PROVISIONAL) |
 | 2 | SECTOR | `0x00020000` | `0x08000` / `0x08000` | `0x08000` | 1 | bit *k* per wired slot (`0x1`-`0x7`) | see SECTOR |
 | 3 | OSDBUF | `0x00020000` | `0x04000` / `0x02000` | 0 | 0 | 0 | K0 `{rows, row bytes}` = `0x00100100` (`0x00140100` with `MENU_CORE`); K1 `{FIFO entries, 0}` = `0x01000000`; K2 bit 0: the link's row writes are not built (`MISTER_DISABLE_SPI_OSD`, PROVISIONAL), else 0 |
 | 4 | EVT | `0x00020000` | `0x03000` / `0x01000` | `0x03000` | 2 | `0xF` | K0 = 4: the status words |
 | 5 | LANE | `0x00010002` | `0x06000` / `0x01000` | `0x06024` | 3 | `0x7` | see LANE |
+| 6 | WORDS | `0x00020000` | `0x01000` / `0x00100` | 0 | 0 | 0 | none; the block's own table (see WORDS) |
 
 **Walking it.** A host:
 - refuses the directory, and drives everything over SPI, on an unknown MAGIC, a major it does not know, or a
@@ -764,6 +767,31 @@ Stores must be full words (all four byte enables). Every other offset reads 0.
   DROP per frame or reply word dropped. The levels are RSTAT's replies field and PLAYED: drain by RPOP until
   RSTAT`[15:0]` reads 0. RSTAT as a whole is no drain test: `reply_drops` is a free-running count that nothing
   clears (an ENABLE neither), so after one dropped reply RSTAT never reads 0 again until the count wraps.
+
+### WORDS block (kind 6, PROVISIONAL)
+
+A core's own LW registers, each named by a role: a host touches only the words the table lists, and a role it does
+not know is skipped. `MISTER_LW_WORDS=N` builds it with N roles (1-15; more stops the build at
+`lw_words_more_than_15_roles`; a window given `WORDS_N` without the macro stops at `lw_words_needs_MISTER_LW_WORDS`).
+
+| block offset | word |
+|---|---|
+| `+0x00` | count N |
+| `+0x04 + 8i` | role *i*'s descriptor: `use[15:0] \| protocol[23:16] \| dir[24]` (dir 1 = the host writes it) |
+| `+0x08 + 8i` | role *i*'s byte offset in the block: `0x80 + 4i` in this build |
+| `+0x80 + 4i` | role *i*'s word |
+
+Every other word reads 0. The `use` and `protocol` numbers are the host's (Minimig's are in `de25/BUILD3.md` §1).
+
+- **Reads have no side effect.** A read role's word is a mirror: a sweep on `clk_sys` sends each role's value through
+  one held-data handshake (`lw_xfer`), so a value the core set is readable within one sweep (N handshakes, about
+  6 `clk_sys` cycles each). A write role reads 0.
+- **Stores:** a full-width store under the enable to a write role's word. Each role keeps the last word stored and a
+  dirty bit; a drain sends one `{role, word}` at a time to `clk_sys`, where the core sees `LW_WORDS_WE` for one
+  cycle with `LW_WORDS_WI` and `LW_WORDS_WD`. Back-to-back stores to one role may merge: the last word always arrives,
+  in order. A store to a read role, a partial store, and a store outside the roles are ignored.
+- **The core's ports** (`emu_ports.vh`): `LW_WORDS_ROLE[32N-1:0]` the descriptors (constants), `LW_WORDS_RD[32N-1:0]`
+  the read roles' values on `clk_sys`, and the store strobe above.
 
 ## Hooking the SECTOR block
 
