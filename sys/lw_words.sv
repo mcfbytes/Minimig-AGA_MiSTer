@@ -53,8 +53,9 @@ generate for (g = 0; g < 15; g = g + 1) begin : dir
 	end
 end endgenerate
 
-// reads: the table, then the mirrors
-reg  [31:0] mir [0:14];
+// reads: the table, then the mirrors; registers, as the bridge reads them on its own gated clock (no RAM's
+// undefined read-during-write)
+(* ramstyle = "logic" *) reg [31:0] mir [0:14];
 wire  [5:0] rw  = raddr[7:2];
 wire  [4:0] ti  = rw[4:0] - 5'd1;                         // table word 1 + 2i (descriptor), 2 + 2i (offset)
 wire  [3:0] tr  = ti[4:1];
