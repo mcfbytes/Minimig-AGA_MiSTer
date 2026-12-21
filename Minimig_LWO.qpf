@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The DE10-Nano revision of Minimig with the LW bridge and the OCRAM mailbox (de10/README.md).
+# The stock DE10-Nano revision is Minimig.qpf; Minimig_LWO.qsf is Minimig.qsf plus the transit macros.
+QUARTUS_VERSION = "17.0"
+PROJECT_REVISION = "Minimig_LWO"

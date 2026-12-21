@@ -21,6 +21,9 @@ assign HDMI_BOB_DEINT = 0;
 localparam CONF_STR = {
 `ifdef MISTER_DE25
 	"Minimig;", `SYS_LW_CAPS ";",
+`elsif MISTER_LW
+	// the DE10 with the LW bridge and OCRAM (Minimig_LWO.qsf, de10/README.md)
+	"Minimig;", `SYS_LW_CAPS "UART115200:230400,MIDI;",
 `else
 	"Minimig;UART115200:230400,MIDI;",
 `endif
@@ -96,6 +99,8 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(0)) hps_io
 `else
 	.HPS_BUS({HPS_BUS[45:42],ce_pix,HPS_BUS[40:0]}),
 `endif
+`elsif MISTER_LW
+	.HPS_BUS({HPS_BUS[383:42],ce_pix,HPS_BUS[40:0]}),
 `else
 	.HPS_BUS({HPS_BUS[45:42],ce_pix,HPS_BUS[40:0]}),
 `endif
