@@ -24,9 +24,12 @@ The tester never touches the SDRAM's pin registers. They stay packed in the I/O 
 
 ## The test
 
-The 32 MB the core uses is split into 512 windows of 32K words (64 KiB). Each window spans all four banks: the bank
-and four row bits come from the low word-index bits. The engine works in pairs of windows, a chipset window and a
-CPU window in the other half of memory, and repeats these steps per window:
+The engine covers the 16 MB the core addresses, banks 0 and 1. The core's synthesis makes `SDRAM_BA[1]` a constant
+0, and the tester keeps it 0 too, so the pins and their I/O registers are the core's. (A first tester fit that also
+drove BA[1] hit a Quartus internal error in the HVIO output mapping.) The 16 MB is split into 256 windows of 32K
+words (64 KiB). The bank bit and five row bits come from the low word-index bits, so each window spans both banks.
+The engine works in pairs of windows, a chipset window and a CPU window in the other half of memory, and repeats
+these steps per window:
 
 1. **Clear**: the CPU cache is reset.
 2. **Fill**: 32-bit writes (`a_wr2`, two beats) over both windows, three slots in four, so refresh still gets
@@ -48,7 +51,7 @@ Each word's expected value is a hash of its address and the pass seed, with each
 generation bit is set. Every write flips the generation bits of the bytes it writes. The bits are kept in two M20K
 maps, one entry per 4-word group. A read is checked against the map at the controller's own consumer states:
 `chipRD` from state 9, `chip48` from states 11 to 15, `chipRD2` from 11, and the CPU's word at `ramready`. A pass
-covers all 512 windows (about 9 s). The seed changes every pass.
+covers all 256 windows (about 5 s). The seed changes every pass.
 
 ## The region
 

@@ -70,9 +70,9 @@ function automatic [15:0] hsh(input [23:0] a, input [31:0] seed);
 		hsh = x[31:16] ^ x[15:0];
 	end
 endfunction
-// window n, word w: the bank and four row bits from w, so each window spans all four banks
-function automatic [23:0] amap(input [8:0] n, input [14:0] w);
-	amap = {w[10:9], n, w[14:11], w[8:0]};
+// window n, word w: bank 0 or 1 and five row bits from w; BA[1] stays 0, as the core's synthesis makes it constant
+function automatic [23:0] amap(input [7:0] n, input [14:0] w);
+	amap = {1'b0, w[9], n, w[14:10], w[8:0]};
 endfunction
 // a word's value: the hash, each byte inverted while its generation bit is set
 function automatic [15:0] wval(input [23:0] a, input [31:0] seed, input [1:0] g);
@@ -169,7 +169,7 @@ end
 
 reg [16:0] pcnt = 17'd0;
 reg [15:0] fcnt = 16'd0, vcnt = 16'd0;
-reg  [8:0] win = 9'd0;
+reg  [7:0] win = 8'd0;
 reg [31:0] seed = 32'h0bad_5eed;
 reg        after_sw = 1'b0;
 reg [READY_LOG2-1:0] rdy_cnt = '0;
@@ -188,7 +188,7 @@ end
 reg        n_op = 1'b0, n_wr = 1'b0, n_w32 = 1'b0, n_rd32 = 1'b0, n_umap = 1'b0, n_fill = 1'b0;
 reg  [1:0] n_bs = 2'b00;            // {chipU, chipL} of a 16-bit write: 00 both bytes, 01 high, 10 low
 reg [14:0] n_w = 15'd0;
-reg  [8:0] n_win = 9'd0;
+reg  [7:0] n_win = 8'd0;
 // expectations: n for the next slot, c for the slot running, p for the slot just done (checked at state 2)
 reg        x_n = 1'b0, x_c = 1'b0, x_p = 1'b0, r32_n = 1'b0, r32_c = 1'b0, r32_p = 1'b0;
 reg [63:0] e_n = 64'd0, e_c = 64'd0, e_p = 64'd0;
@@ -217,7 +217,7 @@ always @(posedge clk) begin
 			P_FILL: if (fcnt != FILL_N && pcnt[1:0] != 2'd3) begin   // one slot in four idle, for refresh
 				n_op <= 1'b1; n_wr <= 1'b1; n_w32 <= 1'b1; n_fill <= 1'b1;
 				n_umap <= fcnt[WUSE_LOG2 - 1];
-				n_win <= fcnt[WUSE_LOG2 - 1] ? (win ^ 9'h100) : win;
+				n_win <= fcnt[WUSE_LOG2 - 1] ? (win ^ 8'h80) : win;
 				n_w <= {fcnt[13:0], 1'b0} & WMASK;
 			end
 			P_MIX: if (rnd[3:0] < 4'd11) begin
@@ -233,7 +233,7 @@ always @(posedge clk) begin
 			P_VER: if (vcnt != VER_N && pcnt[1:0] != 2'd3) begin
 				n_op <= 1'b1; n_rd32 <= 1'b1;
 				n_umap <= vcnt[WUSE_LOG2 - 2];
-				n_win <= vcnt[WUSE_LOG2 - 2] ? (win ^ 9'h100) : win;
+				n_win <= vcnt[WUSE_LOG2 - 2] ? (win ^ 8'h80) : win;
 				n_w <= {vcnt[12:0], 2'b00} & WMASK;
 			end
 			default: ;
@@ -321,8 +321,8 @@ always @(posedge clk) begin
 			end
 			P_VER:  if (vcnt == VER_N) begin
 				pcnt <= 17'd0; phase <= P_CLR; after_sw <= 1'b0;
-				win <= win + 9'd1;
-				if (win == 9'h0FF) begin win <= 9'd0; passcount <= passcount + 16'd1; seed <= seed + 32'h9E37_79B9; end
+				win <= win + 8'd1;
+				if (win == 8'hFF) begin passcount <= passcount + 16'd1; seed <= seed + 32'h9E37_79B9; end
 			end
 			default: ;
 		endcase
@@ -330,7 +330,7 @@ always @(posedge clk) begin
 	// the switch: the region controller has it until drain falls; ready then waits out ram1's reset and init
 	if (phase == P_SW && ~drain_s[1]) begin phase <= P_VER; after_sw <= 1'b1; switches <= switches + 8'd1; pcnt <= 17'd0; end
 	if (rst) begin
-		phase <= P_CLR; pcnt <= 17'd0; win <= 9'd0; cpu_go <= 1'b0; after_sw <= 1'b0;
+		phase <= P_CLR; pcnt <= 17'd0; win <= 8'd0; cpu_go <= 1'b0; after_sw <= 1'b0;
 		passcount <= 16'd0; switches <= 8'd0;
 	end
 end
@@ -348,7 +348,7 @@ reg  [7:0] c_newq = 8'd0;
 reg [15:0] c_tmo = 16'd0;
 reg  [6:0] c_gap = 7'd0;
 assign cpu_idle = (cs == C_IDLE);
-wire [23:0] c_a = amap(win ^ 9'h100, c_w);
+wire [23:0] c_a = amap(win ^ 8'h80, c_w);
 wire  [1:0] c_g = gsel(um_q, c_w[1:0]);
 
 always @(posedge clk) begin
