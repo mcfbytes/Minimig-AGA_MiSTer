@@ -55,3 +55,24 @@ Only STAGE's DONE word for now; LEDs, floppy motor/track and the machine-config 
 
 Joysticks on LW PAD, OSD on OCRAM OSD, status/MT32 on OCRAM EVT, IDE/CD sector data on OCRAM ring 1 (Main's wave).
 Floppy, resets, config frames, RTC and IDE status reads stay on the link.
+
+## WORDS (owner ruling, 2026-12-21): STAGE's words become roles
+
+One generic WORDS directory kind: a per-core LW register block. Each word is a protocol-named role
+`{use[15:0], protocol[23:16], dir[24]}` with one offset per word, touched only as listed. STAGE's DOORBELL, DONE and
+extent are WORDS roles. Framework tier: est. 20-40 ALMs plus a read mux per word. Built in build 2 with STAGE.
+
+# Build 3 plan
+
+- Floppy tracks over OCRAM ring 1: a write-only track opcode on select 0 into `paula_floppy`'s FIFO; words arriving with
+  no read request active are discarded. The select-1 path stays.
+- Role words, declared only in a build that decodes them:
+  - `{DiskRequest, AmigaFloppy}` read = `{sync[31:16], request[15:8], track[7:0]}`;
+  - `{DiskFifo, AmigaFloppy}` read = FIFO count;
+  - `{DiskStanding, AmigaFloppy}` write = the effect of `0x1000|bits`;
+  - `{DiskRequest, Ide}` read = the `0x63` answer, bit 8 = the CDDA request.
+- Reads have no side effects and reflect every acknowledged link word and played record before C_IDX[1] is stored
+  (registered mirrors). Checked: the `0x63` reply and the floppy status word have no read side effect today; only the
+  track-data words that follow pop the FIFO (write capture, which stays on the link).
+- Stays on the link (ruled): reset/halt/release/config frames, the RTC, CD32/CDTV status and crop, floppy write
+  capture, core-to-host sectors. The boot screen moves to STAGE with the Kickstart (no extra core work).
