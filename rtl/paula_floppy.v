@@ -127,6 +127,15 @@ module paula_floppy
 	output	[2:0]  mister_floppy_status,  // bit 0=Detected, Bit1= running in IBM Drive mode (compared to Shuggart), Bit2=Swapped Cable
 
 	output reg [8:0] drive_snd
+`ifdef MISTER_DE25
+	,
+	// MISTER_DE25: the floppy's WORDS roles and ring-1 track opcode (de25/BUILD3.md)
+	input         IO_UIO,
+	output        fdd_lw_wait,
+	input         fdd_lw_we,
+	input  [15:0] fdd_lw_std,
+	output reg [47:0] fdd_lw_rd
+`endif
 );
 
 
@@ -742,12 +751,38 @@ assign busrd = (reg_address_in[8:1]==DSKDATR[8:1]);
 //disk buffer bus write address decode
 assign buswr = (reg_address_in[8:1]==DSKDAT[8:1]);
 
+`ifdef MISTER_DE25
+// MISTER_DE25: a track word strobes as a select-1 data word, never in a write, and pops nothing (de25/BUILD3.md 5)
+wire        trk_stb, std_stb;
+wire [15:0] trk_d, std_d;
+wire        trk_wr = sel_external ? 1'b0 : trackwr;
+wire [15:0] fdd_status = {sel[1:0], drives[1:0], 1'b1, floppy_zero_active, trk_wr, hostRead, track[7:0]};
+minimig_fdd_trk fdd_trk
+(
+	.clk(clk), .clk7_en(clk7_en), .uio(IO_UIO), .strobe(IO_STROBE), .din(IO_DIN), .status(fdd_status),
+	.io_wait(fdd_lw_wait), .t_stb(trk_stb), .t_d(trk_d), .s_we(fdd_lw_we), .s_wd(fdd_lw_std), .s_stb(std_stb),
+	.s_d(std_d)
+);
+// the role mirrors: {DiskFifo, DiskRequest}, the select-1 beat's three replies
+always @(posedge clk)
+	fdd_lw_rd <= {hostRead ? {dmaen, dsklen[14:0]} : trk_wr ? {dmaen & dsklen[14], 3'b000, fifo_cnt[11:0]} : 16'd0,
+	              dsksync[15:0], fdd_status};
+wire stbdat_l = cmd_fdd && stb7 && &cmd_cnt;
+wire stbdat_t = trk_stb & ~trackwr;
+wire stbdat = stbdat_l | stbdat_t;
+wire [15:0] rxd = stbdat_t ? trk_d : rx_data;
+`else
 //data word transfer strobe
 wire stbdat = cmd_fdd && stb7 && &cmd_cnt;
+`endif
 
 
 // fifo data input multiplexer  (rx_data=from mister, data_in=from bus)
+`ifdef MISTER_DE25
+assign fifo_in[15:0] = _selx ? 16'h0000 : ((trackrd|virtualFloppyMode) ? rxd[15:0] : data_in[15:0]);
+`else
 assign fifo_in[15:0] = _selx ? 16'h0000 : ((trackrd|virtualFloppyMode) ? rx_data[15:0] : data_in[15:0]);
+`endif
 assign flux_fifo_in[15:0] = trackrd ? ext_floppy_rx[15:0] : data_in[15:0];
 
 `ifndef MISTER_DE25
@@ -763,7 +798,11 @@ assign paula_fifo_wr = virtualFloppyMode ? stbdat :
 `ifndef MISTER_DE25
 wire paula_fifo_rd;
 `endif
+`ifdef MISTER_DE25
+assign paula_fifo_rd = virtualFloppyMode ? virtualFluxDataRead : (flux_inuse ? 1'b0 : (busrd & dmaon) | (trackwr & stbdat_l));
+`else
 assign paula_fifo_rd = virtualFloppyMode ? virtualFluxDataRead : (flux_inuse ? 1'b0 : (busrd & dmaon) | (trackwr & stbdat));								 
+`endif
 
 // FLUX - the small fifo is only used for reading, not writing
 wire flux_fifo_wr   = flux_inuse ? (trackrdok & ext_floppy_wr & ~lenzero) | (buswr & dmaon) : 1'b0;   // write into
@@ -818,7 +857,11 @@ end
 
 //DSKSYNC interrupt
 wire sync_match;
+`ifdef MISTER_DE25
+assign sync_match = dsksync[15:0]==rxd[15:0] && stbdat && trackrd;
+`else
 assign sync_match = dsksync[15:0]==rx_data[15:0] && stbdat && trackrd;
+`endif
 
 wire syncint_adf;
 assign syncint_adf = sync_match | ~dmaen & |(~_sel & motor_on & disk_present) & sof;
@@ -901,6 +944,13 @@ always @(posedge clk) begin
 		{disk_fluxmode[3:0], disk_writable[3:0],disk_present[3:0]} <= rx_data[11:0];		
 	else if (rx_data[15:12]==4'b0010 && stb7 && !cmd_cnt)
 		{disk_fluxdensitymode[3:0]} <= rx_data[3:0];		
+`ifdef MISTER_DE25
+	// MISTER_DE25: a DiskStanding store is the poll's word 0 (de25/BUILD3.md 3)
+	else if (std_d[15:12]==4'b0001 && std_stb)
+		{disk_fluxmode[3:0], disk_writable[3:0],disk_present[3:0]} <= std_d[11:0];
+	else if (std_d[15:12]==4'b0010 && std_stb)
+		{disk_fluxdensitymode[3:0]} <= std_d[3:0];
+`endif
   end
 end
 
@@ -932,7 +982,12 @@ always @(*) begin
 			dmaon = 0;
 			blckint = 0;
 			// This shouldnt check lenzero. Its valid to start DMA with lenzero, and is done with some variants of Rob Northen Copylock. Without this, the check fails.
+`ifdef MISTER_DE25
+			// MISTER_DE25: and every DiskStanding store is the poll's DMA start (de25/BUILD3.md 3)
+			if (((cmd_fdd && stb7 && cmd_cnt==1) || std_stb || (flux_inuse)) && dmaen && enable)
+`else
 			if (((cmd_fdd && stb7 && cmd_cnt==1) || (flux_inuse)) && dmaen && enable)			
+`endif
 			//if (((cmd_fdd && stb7 && cmd_cnt==1) || (flux_inuse)) && dmaen && (!lenzero || flux_inuse) && enable)
 				nextstate = DISKDMA_ACTIVE; 
 			else

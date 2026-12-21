@@ -165,6 +165,17 @@ module minimig
 	input 	     _cpu_reset_in,//m68k reset in
 `ifdef MISTER_DE25
 	input         cram_hold,   // MISTER_DE25: Paula held until the fabric DDR serves (de25/ROUTEA-NOTES.md, MR3)
+	// MISTER_DE25: the STAGE copier's 0xF0 frames into userio in place of the link's (de25/BUILD2.md)
+	input         feed_own,
+	input         feed_ena,
+	input         feed_strobe,
+	input   [7:0] feed_din,
+	output        feed_wait,
+	output        feed_hlt,
+	// MISTER_DE25: the floppy's WORDS roles (de25/BUILD3.md): DiskStanding's store, {DiskFifo, DiskRequest}
+	input         fdd_lw_we,
+	input  [15:0] fdd_lw_std,
+	output [47:0] fdd_lw_rd,
 `endif
 	input  [31:0] nmi_addr,    // m68k NMI address
 	output 	     ovr,         // NMI address decoding override
@@ -456,7 +467,18 @@ wire        IO_WAIT_PAULA, IO_WAIT_OSD;
 wire [15:0] IO_DOUT_PAULA;
 
 assign      IO_DOUT = IO_DOUT_PAULA;
+`ifdef MISTER_DE25
+// MISTER_DE25: while the copier owns userio, the link sees no userio wait (de25/BUILD2.md); a ring-1 track word
+// waits on paula's floppy (BUILD3.md)
+wire        uio_ena, uio_strobe, uio_lwait, fdd_lw_wait;
+wire [15:0] uio_din;
+minimig_uio_feed uio_feed(.own(feed_own), .f_ena(feed_ena), .f_strobe(feed_strobe), .f_din(feed_din),
+	.f_wait(feed_wait), .l_ena(IO_UIO), .l_strobe(IO_STROBE), .l_din(IO_DIN), .l_wait(uio_lwait), .u_ena(uio_ena),
+	.u_strobe(uio_strobe), .u_din(uio_din), .u_wait(IO_WAIT_OSD));
+assign      IO_WAIT = IO_WAIT_PAULA | uio_lwait | fdd_lw_wait;
+`else
 assign      IO_WAIT = IO_WAIT_PAULA | IO_WAIT_OSD;
+`endif
 
 //--------------------------------------------------------------------------------------
 
@@ -464,6 +486,9 @@ wire        bls;					//blitter slowdown - required for sharing bus cycles betwee
 
 wire        cpurst;
 wire        cpuhlt;
+`ifdef MISTER_DE25
+assign      feed_hlt  = cpuhlt;     // MISTER_DE25: the copier's copy state (de25/BUILD2.md)
+`endif
 
 wire        int7;					//int7 interrupt request from Action Replay
 wire  [2:0] _iplx;			   //interrupt request lines from Paula
@@ -657,6 +682,13 @@ paula PAULA1
 	.enable_mister_floppy(user_port_mode),	
 	.mister_floppy_status(mister_floppy_status),
 	.drive_snd(drive_snd),
+`ifdef MISTER_DE25
+	.IO_UIO(IO_UIO),
+	.fdd_lw_wait(fdd_lw_wait),
+	.fdd_lw_we(fdd_lw_we),
+	.fdd_lw_std(fdd_lw_std),
+	.fdd_lw_rd(fdd_lw_rd),
+`endif
 
 	.USER_IN(USER_IN),
 	.USER_OUT(USER_OUT)
@@ -688,10 +720,17 @@ userio USERIO1
 	.kms_level(kms_level),
 	.kbd_mouse_data(kbd_mouse_data), 
 	.aud_mix(aud_mix),
+`ifdef MISTER_DE25
+	.IO_ENA(uio_ena),
+	.IO_STROBE(uio_strobe),
+	.IO_WAIT(IO_WAIT_OSD),
+	.IO_DIN(uio_din),
+`else
 	.IO_ENA(IO_UIO),
 	.IO_STROBE(IO_STROBE),
 	.IO_WAIT(IO_WAIT_OSD),
 	.IO_DIN(IO_DIN),
+`endif
 	.memory_config(memory_config),
 	.chipset_config(chipset_config),
 	.floppy_config(floppy_config),
