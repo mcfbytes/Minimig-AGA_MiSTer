@@ -19,7 +19,11 @@ assign HDMI_BOB_DEINT = 0;
 
 `include "build_id.v" 
 localparam CONF_STR = {
+`ifdef MISTER_DE25
+	"Minimig;", `SYS_LW_CAPS ";",
+`else
 	"Minimig;UART115200:230400,MIDI;",
+`endif
 	"J,Red(Fire),Blue,Yellow,Green,RT,LT,Pause;",
 	"jn,A,B,X,Y,R,L,Start;",
 	"jp,B,A,X,Y,R,L,Start;",
@@ -86,7 +90,15 @@ reg [3:0] mt32_info_disp;
 hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(0)) hps_io
 (
 	.clk_sys(clk_sys),
+`ifdef MISTER_DE25
+`ifdef MISTER_LW
+	.HPS_BUS({HPS_BUS[383:42],ce_pix,HPS_BUS[40:0]}),
+`else
 	.HPS_BUS({HPS_BUS[45:42],ce_pix,HPS_BUS[40:0]}),
+`endif
+`else
+	.HPS_BUS({HPS_BUS[45:42],ce_pix,HPS_BUS[40:0]}),
+`endif
 
 	.status(status),
 	.status_menumask({mister_floppy_status, mt32_cfg, mt32_available}),
@@ -204,10 +216,30 @@ wire clk_sys;
 wire locked;
 
 `ifdef MISTER_DE25
-// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
-wire [63:0] reconfig_to_pll;
-wire [63:0] reconfig_from_pll;
-`endif
+// MISTER_DE25: two fixed PLLs and the region FSM of de25/rtl/pll.sv replace pll and pll_cfg (de25/SPEC.md 2.3)
+wire        ntsc;
+wire        mm_quiesce, mm_parked, mm_ddr_idle;
+wire        clk_sdram;
+wire  [7:0] pll_status;
+pll pll
+(
+	.refclk(PLL_UPCLK),
+	.permit_cal(PLL_UPLOCKED),
+	.refclk_ntsc(PLL_REFCLK),
+	.rst_ntsc(PLL_REFRST),
+	.clk_fab(CLK_50M),
+	.rst(1'b0),
+	.ntsc(ntsc),
+	.parked(mm_parked),
+	.ddr_idle(mm_ddr_idle),
+	.quiesce(mm_quiesce),
+	.outclk_0(clk_114),
+	.outclk_1(clk_sys),
+	.outclk_2(clk_sdram),
+	.locked(locked),
+	.status(pll_status)
+);
+`else
 pll pll
 (
 	.refclk(CLK_50M),
@@ -218,12 +250,8 @@ pll pll
 	.locked(locked)
 );
 
-`ifndef MISTER_DE25
 wire [63:0] reconfig_to_pll;
-`endif
-`ifndef MISTER_DE25
 wire [63:0] reconfig_from_pll;
-`endif
 wire        cfg_waitrequest;
 reg         cfg_write;
 reg   [5:0] cfg_address;
@@ -243,10 +271,6 @@ pll_cfg pll_cfg
 	.reconfig_from_pll(reconfig_from_pll)
 );
 
-`ifdef MISTER_DE25
-// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
-wire        ntsc;
-`endif
 always @(posedge CLK_50M) begin
 	reg ntscd = 0, ntscd2 = 0;
 	reg [2:0] state = 0;
@@ -282,6 +306,7 @@ always @(posedge CLK_50M) begin
 		endcase
 	end
 end
+`endif
 
 wire reset = ~locked | buttons[1] | RESET;
 
@@ -297,6 +322,18 @@ always @(posedge clk_sys, posedge reset) begin
 		reset_d <= rs;
 	end
 end
+`ifdef MISTER_DE25
+`ifdef MISTER_DE25_DDRAM2_SELF_HOLD
+// DDRAM2 serves once its BUSY is first seen low; until then the 68k and Paula are held (de25/ROUTEA-NOTES.md, MR3)
+reg       cram_seen = 1'b0;
+always @(posedge clk_114) if (~DDRAM2_BUSY) cram_seen <= 1'b1;
+reg [1:0] cram_s = 2'b00;
+always @(posedge clk_sys) cram_s <= {cram_s[0], cram_seen};
+wire      cram_hold = ~cram_s[1];
+`else
+wire      cram_hold = 1'b0;
+`endif
+`endif
 
 //// amiga clocks ////
 wire       clk7_en;
@@ -332,6 +369,8 @@ reg  cyc;
 `ifdef MISTER_DE25
 // MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 wire        cpu_rst;
+wire        cpu_rst_mm;
+assign      cpu_rst = cpu_rst_mm & ~cram_hold;
 wire        ram_sel;
 wire ram_ready;
 `endif
@@ -612,7 +651,13 @@ sdram_ctrl ram1
 	.sd_ras       (SDRAM_nRAS      ),
 	.sd_cas       (SDRAM_nCAS      ),
 	.sd_cke       (SDRAM_CKE       ),
+`ifdef MISTER_DE25
+	.sd_clk       (                ),
+	.quiesce      (mm_quiesce      ),
+	.parked       (mm_parked       ),
+`else
 	.sd_clk       (SDRAM_CLK       ),
+`endif
 
 	.cpuWR        (ram_din         ),
 	.cpuAddr      (ram_addr[22:1]  ),
@@ -635,6 +680,10 @@ sdram_ctrl ram1
 	.chipWR2      (arb_chip_wr2    ),
 	.chipRD2      (chip_rd2        )
 );
+`ifdef MISTER_DE25
+// SDRAM_CLK: the PLL's third output at its phase, straight to the pin (de25/SDRAM-S1.md)
+de25_sdram_clk sdram_clk(.clk(clk_sdram), .SDRAM_CLK(SDRAM_CLK));
+`endif
 
 `ifdef MISTER_DE25
 // MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
@@ -736,6 +785,22 @@ ddram_ctrl ram2
 	.DDRAM_DIN    (DDRAM_DIN       ),
 	.DDRAM_BE     (DDRAM_BE        ),
 	.DDRAM_WE     (DDRAM_WE        ),
+`ifdef MISTER_DE25
+	.quiesce      (mm_quiesce      ),
+	.ddr_idle     (mm_ddr_idle     ),
+`ifdef MISTER_DE25_DDRAM2
+	.DDRAM2_CLK   (DDRAM2_CLK      ),
+	.DDRAM2_BUSY  (DDRAM2_BUSY     ),
+	.DDRAM2_BURSTCNT(DDRAM2_BURSTCNT),
+	.DDRAM2_ADDR  (DDRAM2_ADDR     ),
+	.DDRAM2_DOUT  (DDRAM2_DOUT     ),
+	.DDRAM2_DOUT_READY(DDRAM2_DOUT_READY),
+	.DDRAM2_RD    (DDRAM2_RD       ),
+	.DDRAM2_DIN   (DDRAM2_DIN      ),
+	.DDRAM2_BE    (DDRAM2_BE       ),
+	.DDRAM2_WE    (DDRAM2_WE       ),
+`endif
+`endif
 
 	.mem2_address      (mem2_address),
 	.mem2_burstcount   (mem2_burstcount),
@@ -956,6 +1021,9 @@ end
 `ifdef MISTER_DE25
 // MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 wire        ide_ena;
+// the RTG framebuffer's core address, and FB_BASE through the HPS DDR window offset (de25/SPEC.md 4.4)
+wire [31:0] fb_base_core;
+minimig_ddr_win fb_win(.core_byte(fb_base_core), .ddr_byte(FB_BASE));
 `endif
 fastchip fastchip
 (
@@ -982,7 +1050,11 @@ fastchip fastchip
 	.rtg_hsize    (FB_WIDTH          ),
 	.rtg_vsize    (FB_HEIGHT         ),
 	.rtg_format   (FB_FORMAT         ),
+`ifdef MISTER_DE25
+	.rtg_base     (fb_base_core      ),
+`else
 	.rtg_base     (FB_BASE           ),
+`endif
 	.rtg_stride   (FB_STRIDE         ),
 	.rtg_pal_clk  (FB_PAL_CLK        ),
 	.rtg_pal_dw   (FB_PAL_DOUT       ),
@@ -1212,7 +1284,12 @@ minimig minimig
 	.chip32_en    (chip32_en        ),
 	.ram_long     (ram_long         ),
 	._cpu_dtack   (chip_dtack       ), // M68K data acknowledge
+`ifdef MISTER_DE25
+	._cpu_reset   (cpu_rst_mm       ), // M68K reset, before the DDRAM2 hold
+	.cram_hold    (cram_hold        ),
+`else
 	._cpu_reset   (cpu_rst          ), // M68K reset
+`endif
 	._cpu_reset_in(cpu_nrst_out     ), // M68K reset out
 	.nmi_addr     (cpu_nmi_addr     ), // M68K NMI address
 	.cart_ar      (status[55]       ), // the cartridge: the Action Replay (Main's ext_cfg bit 23)

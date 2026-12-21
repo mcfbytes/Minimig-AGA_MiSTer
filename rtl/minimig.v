@@ -163,6 +163,9 @@ module minimig
 	output 	     _cpu_dtack,  // m68k data acknowledge
 	output 	     _cpu_reset,  // m68k reset
 	input 	     _cpu_reset_in,//m68k reset in
+`ifdef MISTER_DE25
+	input         cram_hold,   // MISTER_DE25: Paula held until the fabric DDR serves (de25/ROUTEA-NOTES.md, MR3)
+`endif
 	input  [31:0] nmi_addr,    // m68k NMI address
 	output 	     ovr,         // NMI address decoding override
 	input         cart_ar,     // the cartridge is the Action Replay (AR5, DeMoN v2), not HRTmon
@@ -602,7 +605,11 @@ paula PAULA1
 	.clk7_en (clk7_en),
 	.clk7n_en (clk7n_en),
 	.cck(cck),
+`ifdef MISTER_DE25
+	.reset(reset | cram_hold),
+`else
 	.reset(reset),
+`endif
 	.reg_address_in(reg_address),
 	.data_in(custom_data_in),
 	.data_out(paula_data_out),
@@ -1083,7 +1090,11 @@ wire        a2065_nrdy;
 
 a2065 a2065_inst (
 	.clk_sys          (clk),
+`ifdef MISTER_DE25
+	.rst_n_sys        (1'b0),  // MISTER_DE25: the card is off (owner ruling 2026-12-20, de25/MAIN-OCRAM-CONTRACT.md)
+`else
 	.rst_n_sys        (~reset),
+`endif
 
 	.cpu_addr         (cpu_address_out[23:1]),
 	.cpu_data_in      (cpu_data_out),

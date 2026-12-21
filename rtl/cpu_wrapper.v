@@ -1027,7 +1027,11 @@ always @(posedge clk) begin
 	if (~reset | ~reset_out) begin
 		ac_memcard  <= (cpucfg[1] & ~ec020) ? fastramcfg : fastramcfg[2] ? 3'd3 : {1'b0, fastramcfg[1:0]};
 		ac_toccata  <= cdtv_mode ? 1'b0 : 1'b1;
+`ifdef MISTER_DE25
+		ac_a2065    <= 0;   // MISTER_DE25: the A2065 is off, never autoconfigured
+`else
 		ac_a2065    <= 1;
+`endif
 		ac_cdtv     <= cdtv_mode;
 		ac_rtg      <= z3cpu;
 		rtg_ena     <= 0;
@@ -1091,6 +1095,10 @@ always @(posedge clk) begin
 end
 
 assign toccata_ena = ~ac_toccata & ~cdtv_mode;
+`ifdef MISTER_DE25
+assign a2065_ena   = 1'b0;
+`else
 assign a2065_ena   = ~ac_a2065;
+`endif
 
 endmodule
