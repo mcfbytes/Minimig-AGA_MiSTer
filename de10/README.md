@@ -95,8 +95,8 @@ crossings hold (`report_net_delay`: worst slack 3.420 of 8.0 ns); the build has 
 ## Checks
 
 - `tb/de10/lwo_sys_same.sh <Template clone> [2b8a830]`: sys/'s DE10 text against `lw-ocram-framework` (above).
-- `tb/de25/minimig_de10_same.sh`: the core's own files against upstream 375e344. It passes for no macro (stock) and
-  every set without `MISTER_LW`, and fails on the four `MISTER_LW` sets of Minimig.sv, the LWO arms. The entry that
-  admits them is in `tb/de25/minimig_de10_same.allow`, commented out until the owner signs it.
+- `tb/de25/minimig_de10_same.sh`: the core's own files against upstream 375e344. Stock and every set without
+  `MISTER_LW` match exactly; the four `MISTER_LW` sets of Minimig.sv (the LWO arms) pass through the owner-signed
+  entry in `tb/de25/minimig_de10_same.allow` (2026-12-21).
 - The DE25 revision: Minimig.sv's token stream with `Minimig_DE25.qsf`'s macros is unchanged (9,431 tokens), and no
   other file it compiles is touched, so the DE25 fit 3 image stands.
