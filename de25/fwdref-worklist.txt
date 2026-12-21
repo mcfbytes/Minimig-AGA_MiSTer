@@ -1,0 +1,56 @@
+## Minimig.sv (87)
+  HIGH: ram_ready 298>329, zram_sel 329>330, scandoubler 1158>1167, vde 1183>1245, vblank 1150>1250, mt32_use 895>1413, mt32_cfg 79>1427, mt32_lcd 1192>1468
+  REG: hde 1182>1244, fvbl 1245>1251, svbl 1245>1251, vcnt 1284>1288, mt32_info_req 80>1430, mt32_info_disp 81>1431, ce_pix_mt32 1422>1470
+  port/inst: EXT_BUS 100>151, clk_sys 75>160, reconfig_to_pll 168>173, reconfig_from_pll 169>174, cpu_rst 281>305, ram_sel 298>325, dcache_sw_en 433>436, z2ram_ena 425>438, z3ram_base0 426>439, z3ram_ena0 427>440, z3ram_base1 428>441, z3ram_ena1 429>442, rtg_zorro_ena 430>444, rtg_zorro_base 431>445, rtg_reg_sel 432>446, ram_dout1 410>457, ram_ready1 329>458, ram_dout2 411>559, ram_ready2 329>560, mem2_address 582>632, mem2_burstcount 583>633, mem2_byteenable 588>633, mem2_read 584>634, mem2_write 589>634, mem2_writedata 587>635, mem2_readdata 585>635, mem2_readdatavalid 586>636, mem2_waitrequest 590>636, fastchip_dout 378>725, fastchip_sel 379>726, fastchip_lds 380>727, fastchip_uds 381>728, fastchip_rnw 382>729, fastchip_selack 383>730, fastchip_ready 384>731, fastchip_lw 385>732, ide_fast 152>734, ide_f_led 155>735, ide_f_req 152>738, ide_f_readdata 152>739, rtg_blt_barrier_req 591>749, rtg_blt_barrier_ack 592>749, cpucfg 266>900, cachecfg 389>901, memcfg 390>902, bootrom 391>903, ram_data 514>904, ramdata_in 496>905, chip48 497>906, ram_address 509>907, _ram_bhe 511>908, _ram_ble 510>909, _ram_we 512>910, _ram_oe 513>911, ntsc 199>919, ide_c_req 152>921, ide_c_readdata 152>922, ide_c_led 155>923, ide_ena 811>924, pwr_led 1012>1129, fx 1036>1166, r 1030>1247, g 1031>1247, b 1032>1247, lace 1029>1248, field1 1028>1248, hblank 1033>1249, vbl 1034>1249, res 1038>1254, mt32_lcd_pix 1192>1408, midi_rx 894>1409, mt32_available 79>1412
+## hps_ext.v (4)
+  HIGH: UIO_GET_VMODE 99>107, UIO_SET_VPOS 100>108
+  REG: io_dout 92>110, dout_en 94>111
+## rtl/MiSTerFloppyRAWIO.v (2)
+  HIGH: actualActiveDrive 177>276, idealActiveDrive 177>278
+## rtl/MiSTerFloppyi2c.v (2)
+  REG: SCLK 47>50, SDO 48>51
+## rtl/agnus.v (36)
+  HIGH: copen 129>258, blten 130>259, spren 128>260
+  REG: reg_address 118>135, dmaconr 121>235, bls_cnt 208>424
+  port/inst: dma_ref 153>272, dma_dsk 142>280, wr_dsk 151>281, address_dsk 149>282, reg_address_dsk 150>283, dma_aud 164>304, address_aud 171>305, reg_address_aud 172>306, dma_bpl 175>325, address_bpl 182>344, reg_address_bpl 183>345, req_spr 128>372, address_spr 193>373, reg_address_spr 194>374, req_cop 129>398, address_cop 204>399, reg_address_cop 205>400, blit_busy 239>432, blit_flush 208>434, blit_zero 239>435, req_blt 130>436, address_blt 215>437, reg_address_blt 216>438, data_blt 121>439, we_blt 217>440, hpos 276>470, vpos 360>471, vbl 388>472, vblend 389>473, data_bmc 121>474
+## rtl/agnus_beamcounter.v (6)
+  HIGH: htotal 118>233, last_line 324>361, end_of_frame 339>366
+  REG: ersy 118>152, long_line 116>284, long_frame 116>332
+## rtl/cart.v (3)
+  HIGH: ar_vis 91>124, active 107>205
+  REG: stealth 96>206
+## rtl/cpu_wrapper.v (55)
+  HIGH: sel_nmi_vector 118>161, cacr_m 193>239, cpu_req 118>355, cchip 137>357, ckick 138>358, cpu030 294>376, req_gate 119>423, clkena_p_throttled 275>426, sel_autoconfig 178>805
+  REG: cpu_addr 136>172, cpu_dout 166>173, wr 139>182, uds_in 164>183, lds_in 164>184, chip_data 178>185, vbr 123>186, turbochip_d 357>360, turbokick_d 358>361, cpu_ipl 277>434, chipready 425>449, chipdout_i 207>450, ipl_i 437>451, c_as 199>452, c_rw 200>452, c_uds 201>452, c_lds 202>452, c_long 203>453, w32_adr 203>455, w32_hi 204>456, w32_fl 203>457, ic_nq 436>472, if_go 203>479, if_lo 203>479, if_a 203>480, autocfg_data 178>689
+  port/inst: sel_chipram 118>127, sel_kickram 118>128, sel_zram 118>129, sel_dd 118>130, sel_rtg 118>131, cpu_dout_p 190>235, cpustate_p 192>237, vbr_p 194>240, wr_p 195>241, uds_p 196>242, lds_p 197>243, reset_out_p 198>244, longword 209>245, cpu_dout_o 212>313, cpu_addr_o 213>314, wr_o 214>316, as_o 214>317, uds_o 218>318, lds_o 219>319, reset_out_o 220>320
+## rtl/ddram_ctrl.v (2)
+  REG: ddr_swap 127>440, ddr_data 127>441
+## rtl/denise.v (2)
+  ASSIGN: loct 192>201
+  port/inst: clut_rgb 192>413
+## rtl/fastchip.v (10)
+  HIGH: sel_akiko 113>117, sel_ide 113>233, sel_gayle 113>234, ide_ready 114>239, sel_rtg 113>270
+  port/inst: akiko_dout 115>118, ide_dout 115>241, ide_nrdy 239>242, rtg_dout 115>271, rtg_ready 114>272
+## rtl/gayle.v (8)
+  HIGH: port_num 130>140, intreq 131>204
+  port/inst: ide0_readdata 128>145, ide0_drq 129>146, ide0_nodata 130>146, ide1_readdata 128>175, ide1_drq 129>176, ide1_nodata 130>176
+## rtl/ide.v (18)
+  HIGH: status 58>145, last_read 150>154, present 59>204, use_wait 170>210, reset 147>217, io_done 150>245
+  REG: error 72>101, sector_count 73>107, sector 74>115, cylinder 75>123, drv_addr 77>132, disable_irq 185>219, sw_reset 170>225, hob 73>237, io_cnt 71>246, mgmt_cnt 197>260
+  port/inst: buf_readdata 197>279, buf_q 71>280
+## rtl/minimig.v (5)
+  REG: ovl 515>998, _rst 1211>1213
+  port/inst: memory_config 470>476, cachecfg_pre 516>644, a2065_nrdy 801>1052
+## rtl/minimig_bankmapper.v (1)
+  REG: bank_r 27>29
+## rtl/paula_floppy.v (7)
+  REG: rx_data 374>386, tx_data 380>387
+  ASSIGN: paula_fifo_wr 360>728, paula_fifo_rd 361>736, paula_fifo_reset 266>771
+  port/inst: flux_fifo_full 750>819, flux_fifo_empty 293>820
+## rtl/rtg.v (1)
+  HIGH: rd_ready 195>196
+## rtl/sdram_ctrl.v (6)
+  HIGH: slot_type 157>279
+  REG: cache_fill 139>153, init_done 157>249, sdram_state 99>264, sdata_reg 137>280, chipWE 140>281
+## rtl/userio.v (4)
+  REG: potcap 164>182, cd32pad1_reg 195>212, cd32pad2_reg 188>228, mouse0scr 330>351
