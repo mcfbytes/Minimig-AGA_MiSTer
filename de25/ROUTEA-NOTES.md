@@ -11,9 +11,8 @@ switchover kept). `de25/rtl/pll.sv` no longer stops the outputs (step 2 of SPEC 
 changes the select, and each selector stops low and restarts on the new PLL. g1f read: HPS IO hash
 `DF9589F2...` (the baseline's); lint-a5 PASS; Agilex 5 placed no clock gate for the selectors (the shell's three
 gates only); every core clock meets setup and hold at all corners (worst setup slack: `clk_114` 1.547 ns NTSC,
-1.598 ns PAL; SDRAM clock 3.413 / 3.602 ns; `clk_sys` 5.055 / 5.429 ns; worst hold 0.000 ns). Still owed from the
-g1f database (`/mnt/source/minimig-g1f`, kept): the `SDRAM_CLK` pin delay at both corners per family, and the
-`clk_114 <-> clk_sys` skew per family (quartus_sta `report_timing` runs; no further build needed).
+1.598 ns PAL; SDRAM clock 3.413 / 3.602 ns; `clk_sys` 5.055 / 5.429 ns; worst hold 0.000 ns). The owed readings
+are below ("G1 STA readings").
 
 | Build | Configuration | Result |
 |---|---|---|
@@ -68,15 +67,180 @@ None of the spec's fallbacks a-c fit; option 3 below did, and is now the design.
 | SDRAM clock (S1) | 56.750320 / 57.272720 (register, `clk_114`/2) | 113.500656 / 114.545455 at P | +0.145 / +0.129 |
 | SDRAM clock (S0) | same | `clk_114`/2 register, as the DE10 | +0.145 / +0.129 |
 
+## G1 STA readings (g1f database, quartus_sta only, 2026-12-20)
+
+Script: `/mnt/source/minimig-g1f/sta-g1/g1_owed.tcl`, output `g1_owed.txt` there. The SDRAM clock's path from each
+PLL's `out_clk[2]` through `mux_sdr` to the `SDRAM_CLK` pin:
+
+| Corner | PAL (`pll_core`) | NTSC (`pll_vid`) | NTSC - PAL |
+|---|---|---|---|
+| Slow 100C | 9.248 ns | 10.064 ns | 0.816 ns |
+| Slow 0C | 8.920 ns | 9.777 ns | 0.857 ns |
+| Slow fix4a 0C | 9.082 ns | 9.996 ns | 0.914 ns |
+| Fast 0C | 5.807 ns | 6.347 ns | 0.540 ns |
+
+The two families differ by 0.5-0.9 ns at the pin, so each needs its own phase (`P_PAL`, `P_NTSC`): one board
+measurement per family. The gap is up to 0.18 SDRAM clock periods.
+
+`clk_114 <-> clk_sys` clock skew (from `get_timing_paths`, every path between the two):
+
+| Corner | Family | 114->sys setup | 114->sys hold (worst slack) | sys->114 setup | sys->114 hold (worst slack) |
+|---|---|---|---|---|---|
+| Slow 100C | PAL | -0.905..-0.871 | 0.408..0.441 (0.173) | -0.450..-0.368 | 0.861..0.898 (0.337) |
+| Slow 100C | NTSC | -1.231..-1.197 | 0.277..0.310 (0.334) | -0.319..-0.237 | 1.190..1.228 (0.038) |
+| Slow 0C | PAL | -0.990..-0.972 | 0.419..0.442 (0.234) | -0.450..-0.402 | 0.963..0.991 (0.323) |
+| Slow 0C | NTSC | -1.308..-1.290 | 0.278..0.302 (0.404) | -0.311..-0.263 | 1.282..1.311 (0.034) |
+| Fast 0C | PAL | -0.588..-0.564 | 0.305..0.329 (0.001) | -0.332..-0.278 | 0.559..0.582 (0.145) |
+| Fast 0C | NTSC | -0.761..-0.737 | 0.261..0.285 (0.075) | -0.289..-0.235 | 0.734..0.758 (0.000) |
+
+(ns.) Hold is met everywhere, but with no margin at the fast corner: 0.001 ns PAL clk_114->clk_sys and 0.000 ns
+NTSC clk_sys->clk_114. The selectors put about 1 ns of skew between the two clocks of a family. The first full fit
+must re-read these. If hold goes negative, the fitter's hold fixing or a register on the path is the remedy, not a
+phase change.
+
+## The switch and reset (G1's condition: as the DE10)
+
+Without a clock enable a selector changes over on its own (three flops per input, glitch-free), so the core must
+not run across it. `de25/rtl/pll.sv` holds the core reset and the memory quiesce together, from before the select
+moves until the new clock has run:
+
+1. A change of `ntsc`, stable over two samples, with the target PLL locked: `quiesce` and the core reset (`rhold`:
+   `locked` low, so Minimig.sv's `reset = ~locked | ...` rises) go up on the same `CLK_50M` edge.
+2. Drain: `sdram_ctrl` parked (banks closed, no command) and `ddram_ctrl` `ddr_idle` (nothing owed or half-written
+   on DDRAM or DDRAM2).
+3. 31 cycles later the select moves; 127 cycles for the old clock to stop and the new one to start.
+4. All three outputs toggle again (`running`), then 127 more cycles: the core reset falls.
+5. `quiesce` falls 128 cycles later, after the `reset_d` pulse Minimig.sv makes when `reset` falls (8 `clk_sys`).
+   That pulse resets both memory controllers, `sdram_ctrl` re-initialises the SDRAM, and the Amiga reboots.
+
+This is the DE10's behaviour: there a region change re-tunes the PLL, `locked` falls, `reset` rises, and `reset_d`
+pulses after the relock. Two consequences are the same on both boards and are not new: (a) a link word that arrives
+while `reset` is high is acked, but its 0xF0 write is dropped, because `amiga_clk` in reset holds `cck` high; (b)
+CPU writes in `ddram_ctrl`'s write queue and `sdram_ctrl`'s write buffer are lost at the `reset_d` pulse.
+
+Bench: `tb/de25/minimig_clksw.sh` (T09). It runs the real `pll.sv`, Minimig.sv's `reset`/`reset_d`, `amiga_clk` and
+the S1 controller on its SDRAM model. The PLLs are models, and `mm_clkmux` is a model of `intelclkctrl`'s selector,
+plus one run on the generated RTL from g1f. Live chipset and CPU traffic runs throughout, and every third drain waits
+28.6 us for DDR. Half of the switches come from a change of the chipset's latch with traffic live (a RESET
+instruction re-latching `ntsc`), the other half from inside Main's user reset. Checks, all PASS at NTSC phases 0,
+1234, 2222, 4400 and 7777 ps and SDRAM phases 5000/6000 ps:
+
+- the select moves only with `reset`, `quiesce`, `parked` and `ddr_idle` all high;
+- no runt phase on any output outside the reset, or on the SDRAM clock while a bank may be open;
+- `reset` falls at least 32 `clk_sys` cycles after the select;
+- no SDRAM command while parked, and 0 SDRAM timing errors;
+- `clk_sys` rises with `clk_114`, and the controller's slot counter meets `c1` without a resync;
+- every CPU read matches what the controller committed, and a final sweep reads back every word written.
+
+Planted faults, each caught: reset raised at the select, reset released at the select, no drain, no DDR drain.
+The DDR side of the drain is `tb/de25/minimig_split.sh`. Not covered: whether the framework's DDRAM `c` side
+(`ddr_axi4`) tolerates `DDRAM_CLK`/`DDRAM2_CLK` (= `clk_114`) stopping for about 3 us while idle. It is drained
+first, but this is a residual risk for board run B6.
+
+## T10: the DDRAM2 split, the window offset, FB_BASE
+
+`rtl/ddram_ctrl.v` under `MISTER_DE25`:
+
+- `MISTER_DE25_DDRAM2`: the CPU cache and chip DMA port (m0) goes through `de25_ddram_split`. The window
+  [`MM_DDR_WIN_LO`, +`MM_DDR_WIN_WORDS`) goes to DDRAM through the A2065 arbiter, everything else to DDRAM2
+  (`DDRAM2_CLK = sysclk`). The A2065 port stays on DDRAM.
+- Where the address leaves the core, `minimig_ddr_win_w` moves the window by `MM_DDR_WIN_WBASE - MM_DDR_WIN_LO`.
+  Minimig.sv's FB_BASE goes through `minimig_ddr_win` (byte form). With today's map (`WBASE = LO`) both are wires.
+- `quiesce` stops new m0 transfers and new A2065-port transfers; a write burst already started finishes.
+  `ddr_idle` is registered: quiesced, nothing requested, the state machine idle, the hold empty, and pin-level
+  counters of owed read words and open write bursts at zero on both ports. `ram_rd`/`ram_we` get a power-up value
+  under `MISTER_DE25`, so the counters start from a defined bus.
+
+Bench: `tb/de25/minimig_split.sh`. It runs the real `ddram_ctrl` (DE25 + DDRAM2), `de25_ddram_split`, the arbiter and
+the window modules, with Avalon models (random waitrequest, latency, a 28.5 us scaler hold on DDRAM). Runs: the
+build's map, and a map with WBASE moved to 0x0300_0000. CPU traffic covers the window, fast RAM, fast RAM high and
+the word just below the window; A2065-port traffic, region-switch quiesces, and a `reset_d` pulse on every third.
+Checks: DDRAM2 never sees a window address; DDRAM sees only [WBASE, +WORDS); every CPU and A2065 read returns what
+was written; once `ddr_idle`, nothing is owed and no command until `quiesce` falls; FB_BASE and the word form at and
+around the window's edges. Planted faults caught: no offset, no m0 quiesce, no A2065 quiesce, `ddr_idle` ignoring
+owed words.
+
+## MR3 (calibration): `released`, the link, the Kickstart upload
+
+- MR3a, verified in the framework RTL: `released = fabric_release & ~rst_lw` does not wait for DDRAM2 calibration.
+  The link's ack is in the shell's `clk_sys` domain, reset by `rst_sys` only, and withheld only by the core's
+  `io_wait`.
+- MR3b, a real hazard with the default shell: under `MISTER_DE25_DDRAM2` the shell folds `~cram_ok` into the emu
+  RESET. `amiga_clk` is then in reset and `cck` stays high, so `minimig_m68k_bridge` acks every host write
+  (`_ta_n`) but never makes the bus cycle (`enable` needs `~cck`). Every 0xF0 Kickstart word sent during calibration
+  is acked and lost (bench: 0 of 768 land).
+- Fix, framework option **`MISTER_DE25_DDRAM2_SELF_HOLD`** (`sys/de25/sys_top_de25.sv`): the emu RESET no longer
+  waits for `cram_ok`. The core holds its own DDRAM2 users instead. Minimig.sv's `cram_hold` stays high until
+  `DDRAM2_BUSY` is first seen low (`ddr_axi4` keeps BUSY high until the port opens after calibration). It gates the
+  68k reset (`cpu_rst`) and Paula's reset (`rtl/minimig.v`). It is the same state as Main's RST_CPU|HLT during an
+  upload, so the upload path is the DE10's. If calibration fails, the 68k stays held: the board shows no boot, as
+  it would with the shell's hold. The macro needs `MISTER_DE25_DDRAM2` (a guard fails the build otherwise), and
+  `Minimig_DE25.qsf` sets it. Upstream it into Template with FR2.
+- Bench: `tb/de25/minimig_mr3.sh` runs userio's 0xF0, the bridge, gary, the bank mapper, the SRAM bridge,
+  `chipdma_arb` and the S1 controller on the SDRAM model. The resets and `cram_hold` copy Minimig.sv's text.
+  - With SELF_HOLD, 768/768 words land as SDRAM WRITEs, in order, all during calibration. The 68k and Paula are
+    held exactly until BUSY falls. Also run at GAP 7 and NTSC `clk_114`.
+  - With the default shell, 0/768 land.
+
+## Sink pacing (the wire contract, de25/MAIN-OCRAM-CONTRACT.md)
+
+Bench: `tb/de25/minimig_fio.sh`. It runs the real `hps_ext.v`, `userio.v`, `minimig_m68k_bridge.v` and `amiga_clk`,
+with a player modelled on `hps_ocram_fplay`: after each strobe, GAP consecutive cycles with IO_WAIT low, then the next
+strobe, and the select drops after the last word's GAP cycles. GAP 4-7 all PASS:
+
+- userio 0xF0: every second byte raises IO_WAIT one cycle after its strobe (the contract allows GAP-3). The player
+  never strobes while it is high. All 4232 words reach the bus in order, with the right address and data.
+  No IO_WAIT change is needed under `MISTER_DE25`.
+- The 0x61 sinks (IDE, CDDA, Akiko, CDTV): each word from the fourth on is a one-cycle write pulse, at least two
+  cycles apart. The data is held through the next cycle, which the Akiko and CDTV NVRAM/card high-byte writes need.
+  These sinks take one word per cycle, so any GAP >= 2 is enough. Their FIFO depth is paced by Main through the
+  req bits (0x63), as on the DE10.
+- Records cut at RUN's fall, after an odd byte, after an even byte, and on a pending write: userio clears mrx,
+  IO_WAIT and the byte toggle, and hps_ext clears its selects. The next record is written correctly, and no host_cs
+  or IO_WAIT is left high. A write pending at the cut may be dropped; it was never acked.
+- Emu RESET high (`RESET_HIGH=1`): every 0xF0 word is acked and none written (MR3b's hazard, as above).
+
+Planted fault caught: userio without IO_WAIT.
+
+## OCRAM FIO/UIO restored with the FR2 mask
+
+- Framework change **FR2** (`sys/ocram_cfg.vh`, guard in `sys/hps_io.sv`): `MISTER_OCRAM_FIO_SELS` replaces
+  `OCRAM_FIO_SELS`, the select mask in C_K[9] and the player's. It is legal only with `MISTER_OCRAM_UIO`. Without the
+  macro, every file preprocesses to the same token stream as before, under the Template, N64, SNES, MemTest, old
+  Minimig, none, DE10+LW+OCRAM+UIO and DE25+NOHDMI macro sets. The framework's own benches and goldens were run on a
+  clone of Template 439235e with the change applied. Upstream it into Template later, with SELF_HOLD.
+- `Minimig_DE25.qsf` and `Minimig_DE25_ab.qsf` set `MISTER_OCRAM_FIO`, `_FIO_GAP=5`, `_FIO_RING=13` and `_UIO` again,
+  and `MISTER_OCRAM_FIO_SELS=13`, so C_K[9] = 0x000D0005: selects 0, 2 and 3, never select 1 (Minimig's floppy, MR12).
+  Ring 1 is log2 13 at 0x7000; that is legal because there is no SECTOR and no DIAG (hps_ocram_rx's `g_fio_span`
+  guard).
+- Discrepancy, for Main: select 3 (`osd_vga`) has no decoder on the DE25 (`osd_sel({1'b0, io_osd_hdmi})`), so the
+  agreed 0xD declares a select that plays into nothing. 0x5 (selects 0 and 2) would be exact. 0xD is kept as agreed.
+  Main must not send select-3 frames to this core, or must expect them to be dropped.
+
+## Minimig.sv (T11)
+
+Under `MISTER_DE25`:
+
+- F1/F2 (CONF_STR `SYS_LW_CAPS`, `ce_pix` on HPS_BUS) and the `pll` instance with `quiesce`/`parked`/`ddr_idle`.
+- `sdram_ctrl_a5` without `sd_clk`, and `de25_sdram_clk` on the PLL's third output.
+- The DDRAM2 ports and FB_BASE through the window.
+- `cram_hold`.
+- The A2065 forced off: `cpu_wrapper`'s `a2065_ena` is 0 and the card's `rst_n_sys` is 0.
+
+The DE10 `pll_cfg` block is under `ifndef MISTER_DE25`. `minimig_de10_same.sh` passes with 0 allowlisted deltas.
+`MINIMIG_DE25_S0` is not wired in Minimig.sv; S1 is the design.
+
+## Main requirements (from this stage)
+
+- C_K[9] 0x000D0005: do not send select-1 (floppy) frames; select 3 plays into nothing on this core.
+- A complete record must keep RUN up until its last word's GAP cycles have passed (as `hps_ocram_fplay` does).
+  Otherwise the last 0xF0 word of a record can be dropped.
+- An Amiga reboot follows every region switch, as on the DE10.
+
 ## Main's layout review (de25/MAIN-LAYOUT-REVIEW.md, 2026-12-20) and what changed here
 
 - Memory layout: accepted. `de25/rtl/minimig_ddr_map.vh` stays as it is, still marked PROVISIONAL until a Main
   release carries the rows.
-- MR12 hazard: today's Main sends select-1 frames to any core that advertises select 1 in C_K[9], and on Minimig
-  those reach `paula_floppy`. The framework has no FR2 mask yet, so `Minimig_DE25.qsf` no longer sets
-  `MISTER_OCRAM_FIO`, `MISTER_OCRAM_FIO_GAP` or `MISTER_OCRAM_UIO`. Main then refuses the OCRAM lanes and runs
-  everything over SPI. OSD and EVT stay.
-- "released independent of calibration" and "the link acks during calibration" (MR3a/b): the framework's
-  `sys_top_de25.sv` holds the core's `reset` until `cram_ok` with `MISTER_DE25_DDRAM2`. Whether `released` and the
-  link ack depend on that is the framework's behaviour. It must be checked before fit 1 (not changed here).
-- A2065 card off on the DE25: T11 must force the card off under `MISTER_DE25` (not done; T11 not started).
+- MR12: closed by the FR2 mask (above).
+- MR3a/b: closed by SELF_HOLD (above).
+- A2065 off on the DE25: done in T11.
