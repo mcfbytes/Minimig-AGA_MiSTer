@@ -1,3 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # tb/de25/minimig_de10_same.sh's Rule B allowlist (the format of tb/de25/de10_same.allow): file|macros|id|commit|signoff|reason
 # No entry: the core's own files give the base's DE10 token stream under every macro set.
+# PROPOSED, not active: it needs the owner's signoff in field 5 (de10/README.md, "Checks"). Until then the check fails
+# on exactly the four MISTER_LW sets of Minimig.sv, and passes the other four (stock among them).
+# Minimig.sv|MISTER_LW|DE10-LWO|f8270ae||the DE10 LWO arms: CONF_STR gains the AXI window token ahead of the UART field and hps_io takes the 384-bit HPS_BUS, under `elsif MISTER_LW after the MISTER_DE25 arm; no macro (stock) and the DE25 sets are unchanged; bench: tb/de10/lwo_sys_same.sh and the Minimig_LWO fit
