@@ -20,6 +20,9 @@
 //                                                                          //
 //////////////////////////////////////////////////////////////////////////////
 
+`ifdef MISTER_DE25
+`include "de25/rtl/minimig_ddr_map.vh"
+`endif
 module ddram_ctrl
 (
 	// system
@@ -41,6 +44,24 @@ module ddram_ctrl
 	output     [63:0] DDRAM_DIN,
 	output      [7:0] DDRAM_BE,
 	output            DDRAM_WE,
+`ifdef MISTER_DE25
+	// region switch (de25/SPEC.md 2.3): quiesce stops new transfers, ddr_idle once none is in flight
+	input             quiesce,
+	output            ddr_idle,
+`ifdef MISTER_DE25_DDRAM2
+	// fast RAM on the fabric-side LPDDR4 (de25/SPEC.md 4.3): the CPU's and chip DMA's port B
+	output            DDRAM2_CLK,
+	input             DDRAM2_BUSY,
+	output      [7:0] DDRAM2_BURSTCNT,
+	output     [28:0] DDRAM2_ADDR,
+	input      [63:0] DDRAM2_DOUT,
+	input             DDRAM2_DOUT_READY,
+	output            DDRAM2_RD,
+	output     [63:0] DDRAM2_DIN,
+	output      [7:0] DDRAM2_BE,
+	output            DDRAM2_WE,
+`endif
+`endif
 
 	// Second memory port, shared onto the same DDR3 interface. Used by the
 	// A2065 Ethernet card, which touches DDR3 rarely; the CPU's fast RAM has
@@ -350,14 +371,25 @@ reg  [28:0] ram_addr;
 reg  [63:0] ram_din;
 reg   [7:0] ram_be;
 reg   [7:0] ram_bcnt = 8'd1;
+`ifdef MISTER_DE25
+reg         ram_rd = 1'b0, ram_we = 1'b0;   // the pin counters behind ddr_idle start from a defined bus
+`else
 reg         ram_rd, ram_we;
+`endif
 wire        ram_busy;
+`ifdef MISTER_DE25
+wire [63:0] ram_dout;
+`else
 wire [63:0] ram_dout       = DDRAM_DOUT;
+`endif
 wire        ram_dout_ready;
 
 wire [28:0] hs_address;
 wire  [7:0] hs_burstcount;
 wire        hs_read, hs_write, hs_waitrequest;
+`ifdef MISTER_DE25
+wire [28:0] hs_ddr_addr;
+`endif
 wire [63:0] hs_writedata;
 wire  [7:0] hs_byteenable;
 
@@ -368,12 +400,29 @@ reg         q2_read, q2_write;
 reg  [63:0] q2_writedata;
 reg   [7:0] q2_byteenable;
 wire        q2_wait;
+`ifdef MISTER_DE25
+// quiesce: no new m1 transfer, but a write burst already started takes its remaining beats
+reg   [1:0] quiesce_s = 2'b00;
+reg   [7:0] m2_wleft = 8'd0;
+always @(posedge sysclk) quiesce_s <= {quiesce_s[0], quiesce};
+wire        q2_block = quiesce_s[1] & ~|m2_wleft;
+assign      mem2_waitrequest = q2_v | q2_block;
+always @(posedge sysclk) begin
+	if(~reset_n) m2_wleft <= 0;
+	else if(mem2_write & ~q2_v & ~q2_block) m2_wleft <= |m2_wleft ? m2_wleft - 1'd1 : mem2_burstcount - 1'd1;
+end
+`else
 assign      mem2_waitrequest = q2_v;
+`endif
 
 always @(posedge sysclk) begin
 	if(~reset_n) q2_v <= 0;
 	else if(q2_v) q2_v <= q2_wait;
+`ifdef MISTER_DE25
+	else if((mem2_read | mem2_write) & ~q2_block) begin
+`else
 	else if(mem2_read | mem2_write) begin
+`endif
 		q2_v          <= 1;
 		q2_address    <= mem2_address;
 		q2_burstcount <= mem2_burstcount;
@@ -384,11 +433,47 @@ always @(posedge sysclk) begin
 	end
 end
 
+`ifdef MISTER_DE25
+// m0 (CPU cache, chip DMA) before the merge: port A (the window, DDRAM) through the arbiter, port B DDRAM2
+wire [28:0] a0_addr;
+wire  [7:0] a0_bcnt, a0_be;
+wire        a0_rd, a0_we, a0_busy, a0_dout_ready;
+wire [63:0] a0_din;
+`ifdef MISTER_DE25_DDRAM2
+de25_ddram_split #(.A_LO(`MM_DDR_WIN_LO), .A_HI(`MM_DDR_WIN_LO + `MM_DDR_WIN_WORDS)) split
+(
+	.clk(sysclk), .rst(1'b0),
+	.m_addr(ram_addr), .m_burstcnt(ram_bcnt), .m_busy(ram_busy), .m_dout(ram_dout), .m_dout_ready(ram_dout_ready),
+	.m_rd(ram_rd), .m_din(ram_din), .m_be(ram_be), .m_we(ram_we),
+	.a_addr(a0_addr), .a_burstcnt(a0_bcnt), .a_busy(a0_busy), .a_dout(DDRAM_DOUT), .a_dout_ready(a0_dout_ready),
+	.a_rd(a0_rd), .a_din(a0_din), .a_be(a0_be), .a_we(a0_we),
+	.b_addr(DDRAM2_ADDR), .b_burstcnt(DDRAM2_BURSTCNT), .b_busy(DDRAM2_BUSY), .b_dout(DDRAM2_DOUT),
+	.b_dout_ready(DDRAM2_DOUT_READY), .b_rd(DDRAM2_RD), .b_din(DDRAM2_DIN), .b_be(DDRAM2_BE), .b_we(DDRAM2_WE)
+);
+assign DDRAM2_CLK = sysclk;
+`else
+assign {a0_addr, a0_bcnt, a0_be, a0_rd, a0_we, a0_din} = {ram_addr, ram_bcnt, ram_be, ram_rd, ram_we, ram_din};
+assign ram_busy = a0_busy;
+assign ram_dout = DDRAM_DOUT;
+assign ram_dout_ready = a0_dout_ready;
+`endif
+`endif
 a2065_ddram_arbiter arbiter
 (
 	.clk             (sysclk),
 	.rst             (~reset_n),
 
+`ifdef MISTER_DE25
+	.m0_address      (a0_addr),
+	.m0_burstcount   (a0_bcnt),
+	.m0_read         (a0_rd),
+	.m0_readdata     (),
+	.m0_readdatavalid(a0_dout_ready),
+	.m0_writedata    (a0_din),
+	.m0_byteenable   (a0_be),
+	.m0_write        (a0_we),
+	.m0_waitrequest  (a0_busy),
+`else
 	.m0_address      (ram_addr),
 	.m0_burstcount   (ram_bcnt),
 	.m0_read         (ram_rd),
@@ -398,6 +483,7 @@ a2065_ddram_arbiter arbiter
 	.m0_byteenable   (ram_be),
 	.m0_write        (ram_we),
 	.m0_waitrequest  (ram_busy),
+`endif
 
 	.m1_address      (q2_address),
 	.m1_burstcount   (q2_burstcount),
@@ -431,7 +517,11 @@ ddram_hold hold
 	.u_byteenable  (hs_byteenable),
 	.u_write       (hs_write),
 	.u_waitrequest (hs_waitrequest),
+`ifdef MISTER_DE25
+	.d_address     (hs_ddr_addr),
+`else
 	.d_address     (DDRAM_ADDR),
+`endif
 	.d_burstcount  (DDRAM_BURSTCNT),
 	.d_read        (DDRAM_RD),
 	.d_writedata   (DDRAM_DIN),
@@ -441,6 +531,7 @@ ddram_hold hold
 );
 
 assign mem2_readdata = DDRAM_DOUT;
+
 
 `ifndef MISTER_DE25
 reg        ddr_swap;
@@ -531,7 +622,11 @@ function in_buf(input [28:3] a);
 	in_buf = ((sb_v | sb_wait) && (sb_a == a)) || ((sc_v | sc_wait) && (sc_a == a));
 endfunction
 
+`ifdef MISTER_DE25
+wire       st0     = (state == 3'd0) & ~quiesce_s[1];
+`else
 wire       st0     = (state == 3'd0);
+`endif
 wire       dw_sel  = st0 & ~dma_write_ack & dma_write_req & ~wr_first;
 wire       dr_sel  = st0 & ~dw_sel & ~dma_read_ack & dma_read_req & ~dma_read_in_flight & ~wr_first;
 wire       next_sel = st0 & ~dw_sel & ~dr_sel & ~cache_req & strm_on & ~sc_wait & ~sc_v & ~m2_req;
@@ -761,6 +856,33 @@ always @ (posedge sysclk) begin
 		nx_a1 <= e_issue ? nx_a1_nx : nx_a_nx;
 	end
 end
+
+`ifdef MISTER_DE25
+// the window offset where the address leaves the core (de25/SPEC.md 4.4)
+minimig_ddr_win_w win(.core_word(hs_ddr_addr), .ddr_word(DDRAM_ADDR));
+
+// ddr_idle: nothing requested, owed or half-written on either port (counted at the pins)
+reg  [9:0] owe_a = 0, owe_b = 0;
+reg  [7:0] wl_a = 0, wl_b = 0;
+reg        idle_r = 0;
+`ifdef MISTER_DE25_DDRAM2
+wire       b_rd = DDRAM2_RD & ~DDRAM2_BUSY, b_we = DDRAM2_WE & ~DDRAM2_BUSY, b_rv = DDRAM2_DOUT_READY;
+wire [7:0] b_bc = DDRAM2_BURSTCNT;
+`else
+wire       b_rd = 1'b0, b_we = 1'b0, b_rv = 1'b0;
+wire [7:0] b_bc = 8'd0;
+`endif
+wire       a_rd = DDRAM_RD & ~DDRAM_BUSY, a_we = DDRAM_WE & ~DDRAM_BUSY;
+always @(posedge sysclk) begin
+	owe_a <= owe_a + (a_rd ? DDRAM_BURSTCNT : 8'd0) - DDRAM_DOUT_READY;
+	owe_b <= owe_b + (b_rd ? b_bc : 8'd0) - b_rv;
+	if(a_we) wl_a <= |wl_a ? wl_a - 1'd1 : DDRAM_BURSTCNT - 1'd1;
+	if(b_we) wl_b <= |wl_b ? wl_b - 1'd1 : b_bc - 1'd1;
+	idle_r <= quiesce_s[1] & ~ram_rd & ~ram_we & (state == 3'd0) & ~q2_v & ~|m2_wleft & ~hs_waitrequest &
+	          ~|owe_a & ~|owe_b & ~|wl_a & ~|wl_b;
+end
+assign ddr_idle = idle_r;
+`endif
 
 endmodule
 
