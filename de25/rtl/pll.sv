@@ -18,11 +18,8 @@
 
 `default_nettype none
 
-// Minimig.sv's `pll` under MISTER_DE25. Two fixed IOPLLs replace the DE10's live K retune (de25/SPEC.md 2.2):
-//   PAL  de25_pll_core (de25/core_up, cascaded from pll_up): 113.500656, 28.375164, SDRAM clock @P_PAL
-//   NTSC de25_pll_vid  (de25/vid_mhz, HVIO, PLL_REFCLK):     114.545455, 28.636364, SDRAM clock @P_NTSC
-// Three mm_clkmux selectors (clk_114, clk_sys, SDRAM clock) on one select, switched by the region FSM below:
-// quiesce, stop, select, start, release (de25/SPEC.md 2.3; de25/CLOCKS.md).
+// Minimig.sv's `pll` under MISTER_DE25: two fixed IOPLLs (PAL de25_pll_core, NTSC de25_pll_vid; de25/SPEC.md 2.2) and
+// three selectors on one select, switched inside the core reset (de25/ROUTEA-NOTES.md, "The switch and reset").
 
 module pll
 (
@@ -39,7 +36,7 @@ module pll
 	output wire       outclk_0,     // clk_114
 	output wire       outclk_1,     // clk_sys
 	output wire       outclk_2,     // the SDRAM clock at its phase
-	output wire       locked,       // the selected PLL's, synchronised to clk_fab
+	output wire       locked,       // the selected PLL's, synchronised to clk_fab; low across a switch (the DE10's unlock)
 	output wire [7:0] status        // {state[2:0], sel, ena, lk_ntsc, lk_pal, lk_up}
 );
 
@@ -100,9 +97,11 @@ wire running = ~|q0[5:4] & ~|q1[5:4];
 wire running = ~|q0[5:4] & ~|q1[5:4] & ~|q2[5:4];
 `endif
 
-assign locked = sel ? s_ntsc[1] : s_pal[1];
+reg  rhold = 1'b0;   // the core reset held across a switch, from before the select moves until the new clock ran
+assign locked = (sel ? s_ntsc[1] : s_pal[1]) & ~rhold;
 
-localparam ST_IDLE = 3'd0, ST_DRAIN = 3'd1, ST_STOP = 3'd2, ST_SEL = 3'd3, ST_RUN = 3'd4, ST_HOLD = 3'd5;
+localparam ST_IDLE = 3'd0, ST_DRAIN = 3'd1, ST_RST = 3'd2, ST_SEL = 3'd3, ST_RUN = 3'd4, ST_HOLD = 3'd5,
+           ST_POST = 3'd6;
 reg  [2:0] st = ST_IDLE;
 reg  [6:0] cnt = 7'd0;
 reg        tgt = 1'b0;
@@ -119,14 +118,17 @@ always @(posedge clk_fab) begin
 		ST_IDLE: begin
 			if (rel[1] & ~ena) ena <= 1'b1;
 			if (ena && want_ok && (want != sel)) begin
-				tgt <= want; quiesce <= 1'b1; st <= ST_DRAIN;
+				tgt <= want; quiesce <= 1'b1; rhold <= 1'b1; st <= ST_DRAIN;
 			end
 		end
-		// the selectors have no enable (G1, de25/ROUTEA-NOTES.md): each glitch-free selector stops low and restarts
-		ST_DRAIN: if (s_park[1] & s_idle[1]) begin ena <= 1'b0; sel <= tgt; cnt <= 7'd0; st <= ST_SEL; end
+		// core reset and quiesce, memories parked, then the select (selectors without enable: G1, de25/ROUTEA-NOTES.md)
+		ST_DRAIN: if (s_park[1] & s_idle[1]) begin cnt <= 7'd0; st <= ST_RST; end
+		ST_RST:   if (cnt == 7'd31) begin ena <= 1'b0; sel <= tgt; cnt <= 7'd0; st <= ST_SEL; end
 		ST_SEL:   if (&cnt) begin ena <= 1'b1; st <= ST_RUN; end
 		ST_RUN:   if (running) begin cnt <= 7'd0; st <= ST_HOLD; end
-		ST_HOLD:  if (&cnt) begin quiesce <= 1'b0; st <= ST_IDLE; end
+		ST_HOLD:  if (&cnt) begin rhold <= 1'b0; cnt <= 7'd0; st <= ST_POST; end
+		// quiesce outlives the reset_d pulse that follows the release (Minimig.sv), as the DE10's relock does
+		ST_POST:  if (&cnt) begin quiesce <= 1'b0; st <= ST_IDLE; end
 		default:  st <= ST_IDLE;
 	endcase
 end
