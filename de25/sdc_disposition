@@ -4,4 +4,5 @@
 #   <path>|dropped|<reason>
 #   <path>|ported as <de25 path>       (the DE25 copy, listed in de25/files_de25.qip after de25.sdc, its clock
 #                                       names rewritten for the IOPLL's: port-check --post matches them to the STA)
-Template.sdc|dropped|derive_pll_clocks and derive_clock_uncertainty only; de25.sdc and the IP SDCs cover it
+Minimig.sdc|ported as Minimig_DE25.sdc
+rtl/fx68k/fx68k.sdc|ported as Minimig_DE25.sdc
