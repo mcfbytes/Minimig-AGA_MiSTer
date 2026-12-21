@@ -1,0 +1,8 @@
+# Planted faults for tb/de25/minimig_sdt.sh: name|file|sed expression. Each must make the bench fail.
+wdata|de25/rtl/sdram_ctrl_a5.v|s/dq_out <= (sdram_state == 5) ? datawr2 : datawr;/dq_out <= (sdram_state == 5) ? datawr2 : datawr ^ 16'h0010;/
+wbeat2|de25/rtl/sdram_ctrl_a5.v|s/dq_out <= (sdram_state == 5) ? datawr2 : datawr;/dq_out <= (sdram_state == 5) ? datawr2 ^ 16'h0001 : datawr;/
+nobeat2|de25/rtl/sdram_ctrl_a5.v|s/5 : if(a_wr2) begin/5 : if(1'b0) begin/
+dqm|de25/rtl/sdram_ctrl_a5.v|s/sd_dqm <= cas_sd_we ? 2'b00 : cas_dqm;/sd_dqm <= 2'b00;/
+fill|de25/rtl/sdram_ctrl_a5.v|s/\.sdr_dat_r        (sdata_w),/.sdr_dat_r        (sdata_w ^ 16'h0100),/
+rword2|de25/rtl/sdram_ctrl_a5.v|s/13: chip48_2 <= (fwd_en \&\& fwd_pos==2'd2) ? m : sdata_chip;/13: chip48_2 <= sdata_chip ^ {15'd0, sdram_state[0]};/
+nogen|de25/tester/mm_sdt_core.sv|s/	gsel = q\[{k, 1'b0} +: 2\];/	gsel = 2'b00;/

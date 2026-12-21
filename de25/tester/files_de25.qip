@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The SDRAM tester's file list (de25/TESTER.md): mktree.sh puts it in place of de25/files_de25.qip in a scratch tree.
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/pll.sv
+set_global_assignment -name VERILOG_FILE de25/rtl/sdram_ctrl_a5.v
+set_global_assignment -name VERILOG_FILE rtl/cpu_cache_new.v
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/bram_a5.sv
+set_global_assignment -name VERILOG_FILE rtl/amiga_clk.v
+set_global_assignment -name VERILOG_FILE de25/tester/vgaout.v
+set_global_assignment -name SYSTEMVERILOG_FILE de25/tester/mm_sdt_core.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/tester/mm_sdt.sv
+set_global_assignment -name SDC_FILE Minimig_DE25.sdc
+set_global_assignment -name SDC_FILE de25/tester/mm_sdt.sdc
