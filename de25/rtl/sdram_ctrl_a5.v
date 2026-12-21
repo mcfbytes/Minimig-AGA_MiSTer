@@ -302,6 +302,9 @@ always @ (posedge sysclk) begin
 	if(sdram_state == 6) chipWE2 <= 0;
 	if(sdram_state == 8) snoop2  <= 0;
 
+	// write data with no clock enable, so it packs into the I/O cell beside dq_oe (fit 2, de25/NOTES.md)
+	dq_out <= (sdram_state == 5) ? datawr2 : datawr;
+
 	// pins: one command per clock, NOP by default
 	sd_ras <= 1;
 	sd_cas <= 1;
@@ -394,7 +397,6 @@ always @ (posedge sysclk) begin
 				sd_cas          <= cas_sd_cas;
 				if(!cas_sd_we) begin
 					dq_oe        <= 1;
-					dq_out       <= datawr;
 					sd_addr[12:11]<= cas_dqm;
 					sd_we        <= 0;
 				end
@@ -403,7 +405,6 @@ always @ (posedge sysclk) begin
 			5 : if(a_wr2) begin
 				sd_addr         <= {2'b00, 1'b1, casaddr[9:1], 1'b1};
 				dq_oe           <= 1;
-				dq_out          <= datawr2;
 				sd_cas          <= 0;
 				sd_we           <= 0;
 			end
