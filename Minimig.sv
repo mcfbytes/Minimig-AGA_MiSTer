@@ -68,8 +68,21 @@ wire [21:0] gamma_bus;
 
 wire  [7:0] uart_mode;
 
+`ifdef MISTER_DE25
+wire [2:0] mister_floppy_status; // MISTER_DE25: driven only by a port (Error 13458)
+`else
 reg [2:0] mister_floppy_status;
+`endif
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [35:0] EXT_BUS;
+wire clk_sys;
+wire mt32_available;
+wire [4:0] mt32_cfg;
+reg mt32_info_req;
+reg [3:0] mt32_info_disp;
+`endif
 hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(0)) hps_io
 (
 	.clk_sys(clk_sys),
@@ -148,18 +161,53 @@ wire        arb_chip_rw;
 wire        arb_chip_dma;
 wire [15:0] arb_chip_wr;
 
+`ifndef MISTER_DE25
 wire [35:0] EXT_BUS;
+`endif
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        ide_fast;
+wire  [5:0] ide_f_req;
+wire [15:0] ide_f_readdata;
+reg [1:0] akiko_rst_cnt = 0;
+wire  [5:0] ide_c_req;
+wire [15:0] ide_c_readdata;
+wire sset;
+wire [11:0] shbl_l, shbl_r;
+wire [11:0] svbl_t, svbl_b;
+reg [11:0] scr_hbl_l, scr_hbl_r;
+reg [11:0] scr_vbl_t, scr_vbl_b;
+reg [11:0] scr_hsize, scr_vsize;
+reg  [1:0] scr_res;
+reg  [6:0] scr_flg;
+wire  [15:0] cdda_dout;
+wire         cdda_req;
+wire         cdda_wr;
+wire         cdda_flush;
+`endif
 hps_ext hps_ext(.*, .ide_req(ide_fast ? ide_f_req : ide_c_req),  .ide_din(ide_fast ? ide_f_readdata : ide_c_readdata));
 
 assign LED_POWER[1] = 1;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        ide_f_led;
+wire        ide_c_led;
+`endif
 assign LED_DISK     = {1'b0, ide_fast ? ide_f_led : ide_c_led};
 
 assign VGA_SCALER   = FB_EN;
 
 wire clk_114;
+`ifndef MISTER_DE25
 wire clk_sys;
+`endif
 wire locked;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [63:0] reconfig_to_pll;
+wire [63:0] reconfig_from_pll;
+`endif
 pll pll
 (
 	.refclk(CLK_50M),
@@ -170,8 +218,12 @@ pll pll
 	.locked(locked)
 );
 
+`ifndef MISTER_DE25
 wire [63:0] reconfig_to_pll;
+`endif
+`ifndef MISTER_DE25
 wire [63:0] reconfig_from_pll;
+`endif
 wire        cfg_waitrequest;
 reg         cfg_write;
 reg   [5:0] cfg_address;
@@ -191,6 +243,10 @@ pll_cfg pll_cfg
 	.reconfig_from_pll(reconfig_from_pll)
 );
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        ntsc;
+`endif
 always @(posedge CLK_50M) begin
 	reg ntscd = 0, ntscd2 = 0;
 	reg [2:0] state = 0;
@@ -263,12 +319,22 @@ amiga_clk amiga_clk
 );
 
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire  [4:0] cpucfg;
+`endif
 wire cpu_type = cpucfg[1];
 reg  cpu_ph1;
 reg  cpu_ph2;
 reg  ram_cs;
 reg  cyc;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        cpu_rst;
+wire        ram_sel;
+wire ram_ready;
+`endif
 always @(posedge clk_114) begin
 	reg [3:0] div;
 	reg       c1d;
@@ -302,7 +368,9 @@ wire  [1:0] cpu_state;
 wire        cpu_nrst_out;
 wire  [3:0] cpu_cacr;
 wire [31:0] cpu_nmi_addr;
+`ifndef MISTER_DE25
 wire        cpu_rst;
+`endif
 
 wire  [2:0] chip_ipl;
 wire        chip_dtack;
@@ -322,12 +390,28 @@ wire        arb_chip_long;
 wire [15:0] arb_chip_wr2;
 
 wire [28:1] ram_addr;
+`ifndef MISTER_DE25
 wire        ram_sel;
+`endif
 wire        ram_lds;
 wire        ram_uds;
 wire [15:0] ram_din;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire zram_sel;
+wire        ram_ready1;
+wire        ram_ready2;
+`endif
+`ifdef MISTER_DE25
+assign ram_ready = zram_sel ? ram_ready2 : ram_ready1;
+`else
 wire        ram_ready = zram_sel ? ram_ready2 : ram_ready1;
+`endif
+`ifdef MISTER_DE25
+assign zram_sel = |ram_addr[28:26];
+`else
 wire        zram_sel  = |ram_addr[28:26];
+`endif
 wire        ram_l1;
 wire [15:0] ram_din_lo;
 wire [15:0] ram_dout2_hi;
@@ -352,6 +436,31 @@ wire [31:0] cdtv_dma_baddr;
 wire  [7:0] cdtv_dma_wbyte;
 wire        cdtv_dma_ack;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        dcache_sw_en;
+wire        z2ram_ena;
+wire  [4:0] z3ram_base0;
+wire        z3ram_ena0;
+wire  [3:0] z3ram_base1;
+wire        z3ram_ena1;
+wire        rtg_zorro_ena;
+wire  [7:0] rtg_zorro_base;
+wire        rtg_reg_sel;
+wire [15:0] ram_dout1;
+wire [15:0] ram_dout2;
+wire [15:0] fastchip_dout;
+wire        fastchip_sel;
+wire        fastchip_lds;
+wire        fastchip_uds;
+wire        fastchip_rnw;
+wire        fastchip_selack;
+wire        fastchip_ready;
+wire        fastchip_lw;
+wire  [2:0] cachecfg;
+wire  [6:0] memcfg;
+wire        bootrom;   
+`endif
 cpu_wrapper cpu_wrapper
 (
 	.reset        (cpu_rst         ),
@@ -433,17 +542,35 @@ cpu_wrapper cpu_wrapper
 	.dcache_sw_en (dcache_sw_en    )
 );
 
+`ifndef MISTER_DE25
 wire        dcache_sw_en;
+`endif
 
+`ifndef MISTER_DE25
 wire        z2ram_ena;
+`endif
+`ifndef MISTER_DE25
 wire  [4:0] z3ram_base0;
+`endif
+`ifndef MISTER_DE25
 wire        z3ram_ena0;
+`endif
+`ifndef MISTER_DE25
 wire  [3:0] z3ram_base1;
+`endif
+`ifndef MISTER_DE25
 wire        z3ram_ena1;
+`endif
 
+`ifndef MISTER_DE25
 wire        rtg_zorro_ena;
+`endif
+`ifndef MISTER_DE25
 wire  [7:0] rtg_zorro_base;
+`endif
+`ifndef MISTER_DE25
 wire        rtg_reg_sel;
+`endif
 
 wire [28:1] dma_ddr_addr;
 wire        dma_ddr_l;
@@ -454,9 +581,18 @@ wire [15:0] dma_ddr_wr;
 wire        dma_ddr_ack;
 wire [15:0] dma_ddr_rd;
 
+`ifndef MISTER_DE25
 wire [15:0] ram_dout1;
+`endif
+`ifndef MISTER_DE25
 wire        ram_ready1;
+`endif
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [15:0] ramdata_in;    // sram data bus in
+wire [47:0] chip48;        // big chip read
+`endif
 sdram_ctrl ram1
 (
 	.sysclk       (clk_114         ),
@@ -500,6 +636,15 @@ sdram_ctrl ram1
 	.chipRD2      (chip_rd2        )
 );
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [15:0] ram_data;      // sram data bus
+wire [23:1] ram_address;   // sram address bus
+wire        _ram_bhe;      // sram upper byte select
+wire        _ram_ble;      // sram lower byte select
+wire        _ram_we;       // sram write enable
+wire        _ram_oe;       // sram output enable
+`endif
 chipdma_arb chipdma_arb
 (
 	.clk             (clk_sys              ),
@@ -556,9 +701,22 @@ chipdma_arb chipdma_arb
 	.ddr_in_rd       (dma_ddr_rd           )
 );
 
+`ifndef MISTER_DE25
 wire [15:0] ram_dout2;
+`endif
+`ifndef MISTER_DE25
 wire        ram_ready2;
+`endif
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [28:0] mem2_address;
+wire [7:0]  mem2_burstcount, mem2_byteenable;
+wire        mem2_read, mem2_write;
+wire [63:0] mem2_writedata, mem2_readdata;
+wire        mem2_readdatavalid, mem2_waitrequest;
+wire        rtg_blt_barrier_req, rtg_blt_barrier_ack;
+`endif
 ddram_ctrl ram2
 (
 	.sysclk       (clk_114         ),
@@ -629,11 +787,21 @@ wire        a2065_mem_read, a2065_mem_write;
 wire [63:0] a2065_mem_writedata, a2065_mem_readdata;
 wire        a2065_mem_readdatavalid, a2065_mem_waitrequest;
 
+`ifndef MISTER_DE25
 wire [28:0] mem2_address;
+`endif
+`ifndef MISTER_DE25
 wire [7:0]  mem2_burstcount, mem2_byteenable;
+`endif
+`ifndef MISTER_DE25
 wire        mem2_read, mem2_write;
+`endif
+`ifndef MISTER_DE25
 wire [63:0] mem2_writedata, mem2_readdata;
+`endif
+`ifndef MISTER_DE25
 wire        mem2_readdatavalid, mem2_waitrequest;
+`endif
 
 wire [28:0] io_mem_address;
 wire [7:0]  io_mem_burstcount, io_mem_byteenable;
@@ -722,21 +890,45 @@ a2065_ddram_arbiter #(.FAIR(1)) rtg_arb
 	.s_waitrequest   (mem2_waitrequest)
 );
 
+`ifndef MISTER_DE25
 wire [15:0] fastchip_dout;
+`endif
+`ifndef MISTER_DE25
 wire        fastchip_sel;
+`endif
+`ifndef MISTER_DE25
 wire        fastchip_lds;
+`endif
+`ifndef MISTER_DE25
 wire        fastchip_uds;
+`endif
+`ifndef MISTER_DE25
 wire        fastchip_rnw;
+`endif
+`ifndef MISTER_DE25
 wire        fastchip_selack;
+`endif
+`ifndef MISTER_DE25
 wire        fastchip_ready;
+`endif
+`ifndef MISTER_DE25
 wire        fastchip_lw;
+`endif
 
+`ifndef MISTER_DE25
 wire        ide_fast;
+`endif
+`ifndef MISTER_DE25
 wire        ide_f_led;
+`endif
 wire        ide_f_irq;
 wire        akiko_f_irq;
+`ifndef MISTER_DE25
 wire  [5:0] ide_f_req;
+`endif
+`ifndef MISTER_DE25
 wire [15:0] ide_f_readdata;
+`endif
 
 wire        rtg_blt_busy, rtg_blt_done;
 wire  [3:0] rtg_blt_error, rtg_blt_active_op;
@@ -746,17 +938,25 @@ wire [15:0] rtg_blt_width, rtg_blt_height;
 wire [31:0] rtg_blt_src, rtg_blt_dst;
 wire [31:0] rtg_blt_arg0, rtg_blt_arg1, rtg_blt_aux0, rtg_blt_aux1;
 wire  [3:0] rtg_blt_op;
+`ifndef MISTER_DE25
 wire        rtg_blt_barrier_req, rtg_blt_barrier_ack;
+`endif
 
 // fastchip is working on CPU clock.
 // Only high performance 68020 devices are inside
+`ifndef MISTER_DE25
 reg [1:0] akiko_rst_cnt = 0;
+`endif
 always @(posedge clk_sys) begin
 	reg old_rst;
 	old_rst <= ~cpu_rst | ~cpu_nrst_out;
 	if (old_rst & cpu_rst & cpu_nrst_out) akiko_rst_cnt <= akiko_rst_cnt + 1'd1;
 end
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        ide_ena;
+`endif
 fastchip fastchip
 (
 	.clk          (clk_114           ),
@@ -891,24 +1091,56 @@ assign UART_RTS = ~hps_mpu & uart_rts;
 assign UART_DTR = ~hps_mpu & uart_dtr;
 assign uart_cts = ~hps_mpu & UART_CTS;
 assign uart_dsr = ~hps_mpu & UART_DSR;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        midi_rx;
+`endif
 assign uart_rx  = uart_mode ? UART_RXD : midi_rx;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire mt32_use;
+`endif
 assign UART_TXD = (hps_mpu & mt32_use) | uart_tx;
 
 ///////////////////////////////////////////////////////////////////////
 
 //// minimig top ////
+`ifndef MISTER_DE25
 wire  [4:0] cpucfg;
+`endif
+`ifndef MISTER_DE25
 wire  [2:0] cachecfg;
+`endif
+`ifndef MISTER_DE25
 wire  [6:0] memcfg;
+`endif
+`ifndef MISTER_DE25
 wire        bootrom;   
+`endif
+`ifndef MISTER_DE25
 wire [15:0] ram_data;      // sram data bus
+`endif
+`ifndef MISTER_DE25
 wire [15:0] ramdata_in;    // sram data bus in
+`endif
+`ifndef MISTER_DE25
 wire [47:0] chip48;        // big chip read
+`endif
+`ifndef MISTER_DE25
 wire [23:1] ram_address;   // sram address bus
+`endif
+`ifndef MISTER_DE25
 wire        _ram_bhe;      // sram upper byte select
+`endif
+`ifndef MISTER_DE25
 wire        _ram_ble;      // sram lower byte select
+`endif
+`ifndef MISTER_DE25
 wire        _ram_we;       // sram write enable
+`endif
+`ifndef MISTER_DE25
 wire        _ram_oe;       // sram output enable
+`endif
 wire [14:0] ldata;         // left DAC data
 wire [14:0] rdata;         // right DAC data
 wire [9:0]  ldata_okk;     // left DAC data  (PWM vol version)
@@ -916,12 +1148,22 @@ wire [9:0]  rdata_okk;     // right DAC data (PWM vol version)
 wire        vs;
 wire        hs;
 wire  [1:0] ar;
+`ifndef MISTER_DE25
 wire        ntsc;
+`endif
 
+`ifndef MISTER_DE25
 wire  [5:0] ide_c_req;
+`endif
+`ifndef MISTER_DE25
 wire [15:0] ide_c_readdata;
+`endif
+`ifndef MISTER_DE25
 wire        ide_c_led;
+`endif
+`ifndef MISTER_DE25
 wire        ide_ena;
+`endif
 
 wire [15:0] toccata_aud_left;
 wire [15:0] toccata_aud_right;
@@ -946,6 +1188,15 @@ wire [15:0] joy0_in = (snac_port == 2'd1) ? snac_joy : joy0_hps;
 wire [15:0] joy1_in = (snac_port == 2'd2) ? snac_joy : joy1_hps;
 
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire pwr_led;
+wire [2:0] fx;
+wire [7:0] red, green, blue, r,g,b;
+wire lace, field1;
+wire hblank, vbl;
+wire  [1:0] res;
+`endif
 minimig minimig
 (
 	//m68k pins
@@ -1126,7 +1377,9 @@ minimig minimig
 );
 
 // power led control
+`ifndef MISTER_DE25
 wire pwr_led;
+`endif
 reg [5:0] led_cnt;
 reg led_dim;
 
@@ -1140,6 +1393,11 @@ assign LED_POWER[0] = pwr_led | ~led_dim;
 assign FB_FORCE_BLANK = 0;
 
 reg ce_out = 0;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire scandoubler;
+wire vblank;
+`endif
 always @(posedge CLK_VIDEO) begin
 	reg [3:0] div;
 	reg [3:0] add;
@@ -1163,10 +1421,21 @@ end
 
 assign ce_pix = ce_out;
 
+`ifndef MISTER_DE25
 wire [2:0] fx;
+`endif
+`ifdef MISTER_DE25
+assign scandoubler = (fx || forced_scandoubler) & ~lace;
+`else
 wire       scandoubler = (fx || forced_scandoubler) & ~lace;
+`endif
 wire [7:0] R,G,B;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  hde;
+wire vde;
+`endif
 video_mixer #(.LINE_LENGTH(2000), .HALF_DEPTH(0), .GAMMA(1)) video_mixer
 (
 	.*,
@@ -1189,6 +1458,11 @@ video_mixer #(.LINE_LENGTH(2000), .HALF_DEPTH(0), .GAMMA(1)) video_mixer
 
 assign CLK_VIDEO = clk_114;
 assign VGA_F1    = field1;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        mt32_lcd_en, mt32_lcd_pix, mt32_lcd_update;
+wire mt32_lcd;
+`endif
 assign VGA_R     = mt32_lcd ? {{2{mt32_lcd_pix}},R[7:2]} : R;
 assign VGA_G     = mt32_lcd ? {{2{mt32_lcd_pix}},G[7:2]} : G;
 assign VGA_B     = mt32_lcd ? {{2{mt32_lcd_pix}},B[7:2]} : B;
@@ -1241,25 +1515,59 @@ assign VIDEO_ARY = FB_EN ? {status[46], fb_ary} : ary;
 wire [2:0] sl = fx ? fx - 1'd1 : 3'd0;
 assign VGA_SL = sl[1:0];
 
+`ifndef MISTER_DE25
 reg  hde;
-wire vde = ~(fvbl | svbl);
-
-wire [7:0] red, green, blue, r,g,b;
-wire lace, field1;
-wire hblank, vbl;
-wire vblank = vbl | ~vs;
+`endif
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 reg  fhbl, fvbl, shbl, svbl;
+`endif
+`ifdef MISTER_DE25
+assign vde = ~(fvbl | svbl);
+`else
+wire vde = ~(fvbl | svbl);
+`endif
+
+`ifndef MISTER_DE25
+wire [7:0] red, green, blue, r,g,b;
+`endif
+`ifndef MISTER_DE25
+wire lace, field1;
+`endif
+`ifndef MISTER_DE25
+wire hblank, vbl;
+`endif
+`ifdef MISTER_DE25
+assign vblank = vbl | ~vs;
+`else
+wire vblank = vbl | ~vs;
+`endif
+`ifndef MISTER_DE25
+reg  fhbl, fvbl, shbl, svbl;
+`endif
 wire hbl = fhbl | shbl | ~hs;
 
+`ifndef MISTER_DE25
 wire  [1:0] res;
+`endif
 
+`ifndef MISTER_DE25
 wire sset;
+`endif
+`ifndef MISTER_DE25
 wire [11:0] shbl_l, shbl_r;
+`endif
+`ifndef MISTER_DE25
 wire [11:0] svbl_t, svbl_b;
+`endif
 
 reg  [11:0] hbl_l=0, hbl_r=0;
 reg  [11:0] hsta, hend, hmax, hcnt;
 reg  [11:0] hsize;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [11:0] vend, vmax, f1_vend, f1_vsize, vcnt, vs_end;
+`endif
 always @(posedge clk_sys) begin
 	reg old_hs;
 	reg old_hblank;
@@ -1285,7 +1593,9 @@ always @(posedge clk_sys) begin
 end
 
 reg [11:0] vbl_t=0, vbl_b=0;
+`ifndef MISTER_DE25
 reg [11:0] vend, vmax, f1_vend, f1_vsize, vcnt, vs_end;
+`endif
 reg [11:0] vsize;
 always @(posedge clk_sys) begin
 	reg old_vs;
@@ -1328,9 +1638,15 @@ always @(posedge clk_sys) begin
 	hde <= ~hbl;
 end
 
+`ifdef MISTER_DE25
+// MISTER_DE25: at module scope, so its initial value is applied once (Warning 16754)
+reg alt = 0;
+`endif
 always @(posedge clk_sys) begin
 	reg old_level;
+`ifndef MISTER_DE25
 	reg alt = 0;
+`endif
 
 	old_level <= kbd_mouse_level;
 	if((old_level ^ kbd_mouse_level) && (kbd_mouse_type==3)) begin
@@ -1369,11 +1685,21 @@ always @(posedge clk_sys) begin
 end
 
 
+`ifndef MISTER_DE25
 reg [11:0] scr_hbl_l, scr_hbl_r;
+`endif
+`ifndef MISTER_DE25
 reg [11:0] scr_vbl_t, scr_vbl_b;
+`endif
+`ifndef MISTER_DE25
 reg [11:0] scr_hsize, scr_vsize;
+`endif
+`ifndef MISTER_DE25
 reg  [1:0] scr_res;
+`endif
+`ifndef MISTER_DE25
 reg  [6:0] scr_flg;
+`endif
 
 always @(posedge clk_sys) begin
 	reg old_vblank;
@@ -1405,14 +1731,28 @@ wire        midi_tx       = uart_tx;
 
 wire [15:0] mt32_i2s_r, mt32_i2s_l;
 wire  [7:0] mt32_mode, mt32_rom, mt32_sf;
+`ifndef MISTER_DE25
 wire        mt32_lcd_en, mt32_lcd_pix, mt32_lcd_update;
+`endif
+`ifndef MISTER_DE25
 wire        midi_rx;
+`endif
 
 wire mt32_newmode;
+`ifndef MISTER_DE25
 wire mt32_available;
+`endif
+`ifdef MISTER_DE25
+assign mt32_use = mt32_available & ~mt32_disable;
+`else
 wire mt32_use  = mt32_available & ~mt32_disable;
+`endif
 wire mt32_mute = mt32_available &  mt32_disable;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg ce_pix_mt32;
+`endif
 mt32pi mt32pi
 (
 	.*,
@@ -1424,11 +1764,20 @@ mt32pi mt32pi
 	.midi_tx(midi_tx | mt32_mute)
 );
 
+`ifdef MISTER_DE25
+assign mt32_cfg = (mt32_mode == 'hA2) ? {mt32_sf[2:0],  2'b10} :
+                       (mt32_mode == 'hA1) ? {mt32_rom[1:0], 2'b01} : 5'd0;
+`else
 wire  [4:0] mt32_cfg = (mt32_mode == 'hA2) ? {mt32_sf[2:0],  2'b10} :
                        (mt32_mode == 'hA1) ? {mt32_rom[1:0], 2'b01} : 5'd0;
+`endif
 
+`ifndef MISTER_DE25
 reg mt32_info_req;
+`endif
+`ifndef MISTER_DE25
 reg [3:0] mt32_info_disp;
+`endif
 reg [2:0] last_userport_mode;
 always @(posedge clk_sys) begin
 	reg old_mode;
@@ -1465,9 +1814,15 @@ always @(posedge CLK_VIDEO) begin
 	end
 end
 
+`ifdef MISTER_DE25
+assign mt32_lcd = mt32_lcd_on & mt32_lcd_en;
+`else
 wire mt32_lcd = mt32_lcd_on & mt32_lcd_en;
+`endif
 
+`ifndef MISTER_DE25
 reg ce_pix_mt32;
+`endif
 always @(posedge CLK_VIDEO) begin
 	reg [3:0] div;
 	
@@ -1560,10 +1915,18 @@ end
 
 wire  [15:0] cdda_l;
 wire  [15:0] cdda_r;
+`ifndef MISTER_DE25
 wire  [15:0] cdda_dout;
+`endif
+`ifndef MISTER_DE25
 wire         cdda_req;
+`endif
+`ifndef MISTER_DE25
 wire         cdda_wr;
+`endif
+`ifndef MISTER_DE25
 wire         cdda_flush;
+`endif
 
 cdda #(28375160, 28636360) cdda
 (

@@ -248,6 +248,10 @@ wire _virtualFluxDataReady;
 wire virtualFloppyRequestsData;
 
 // A virtual floppy drive, used for FLUX data, NOT mfm. The large FIFO buffer is used to store flux instead
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire paula_fifo_reset;
+`endif
 MiSTerFloppyVirtualFluxDrive virtualFloppy (
 	.clk(clk),
 	.clk7_en(clk7_en),
@@ -282,6 +286,10 @@ wire _dkwd;
 wire _dkwe;
 
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire flux_fifo_empty;
+`endif
 MiSTerFloppyPLL PaulaFloppyPLL (
 	.clk(clk),
 	.clk7_en(clk7_en),
@@ -357,12 +365,25 @@ reg        cmd_fdd;			//HPS accesses floppy drive buffer
 assign     trackdisp = track;
 assign     secdisp = dsklen[13:0];
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire paula_fifo_wr;
+`endif
 assign     floppy_fwr = paula_fifo_wr;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire paula_fifo_rd;
+`endif
 assign     floppy_frd = paula_fifo_rd;
 
 reg  [1:0] cmd_cnt;
 
 reg stb7;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [15:0] rx_data;	//received data from HPS
+reg [15:0] tx_data;	//data to be send to HPS
+`endif
 always @(posedge clk or negedge IO_ENA) begin
 	if(~IO_ENA) {IO_WAIT,stb7} <= 0;
 	else begin
@@ -383,8 +404,12 @@ always @(posedge clk or negedge IO_ENA) begin
 	end
 end
 
+`ifndef MISTER_DE25
 reg [15:0] rx_data;	//received data from HPS
+`endif
+`ifndef MISTER_DE25
 reg [15:0] tx_data;	//data to be send to HPS
+`endif
 
 always @(posedge clk or negedge IO_ENA) begin
 	if (~IO_ENA) cmd_cnt <= 0;
@@ -725,7 +750,9 @@ wire stbdat = cmd_fdd && stb7 && &cmd_cnt;
 assign fifo_in[15:0] = _selx ? 16'h0000 : ((trackrd|virtualFloppyMode) ? rx_data[15:0] : data_in[15:0]);
 assign flux_fifo_in[15:0] = trackrd ? ext_floppy_rx[15:0] : data_in[15:0];
 
+`ifndef MISTER_DE25
 wire paula_fifo_wr;
+`endif
 assign paula_fifo_wr = virtualFloppyMode ? stbdat : 
                        (flux_inuse ? 1'b0 :
                        (_selx & trackrdok & no_sel_word_clk & ~lenzero) |   // this makes DMA complete properly if it was triggered and nothing is selected
@@ -733,7 +760,9 @@ assign paula_fifo_wr = virtualFloppyMode ? stbdat :
                        (buswr & dmaon));
 
 //fifo read control (read a WORD FROM the FIFO)
+`ifndef MISTER_DE25
 wire paula_fifo_rd;
+`endif
 assign paula_fifo_rd = virtualFloppyMode ? virtualFluxDataRead : (flux_inuse ? 1'b0 : (busrd & dmaon) | (trackwr & stbdat));								 
 
 // FLUX - the small fifo is only used for reading, not writing
@@ -747,6 +776,10 @@ wire selected_fifo_full;
 reg  flux_inuse_dma;
 always @(posedge clk) flux_inuse_dma <= flux_inuse;
 assign selected_fifo_empty = flux_inuse_dma ? flux_fifo_empty : fifo_empty;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire flux_fifo_full;
+`endif
 assign selected_fifo_full =  flux_inuse_dma ? flux_fifo_full : fifo_full;
 assign output_fifo_write = flux_inuse ? flux_fifo_wr : paula_fifo_wr;
 
@@ -768,7 +801,9 @@ end
 
 wire flux_fifo_reset;
 assign flux_fifo_reset = reset | ~dmaen;
+`ifndef MISTER_DE25
 wire paula_fifo_reset;
+`endif
 assign paula_fifo_reset = reset | (~dmaen & ~virtualFloppyMode) | virtualFloppyFifoReset;
 	
 
@@ -816,8 +851,12 @@ paula_floppy_fifo db1
 );
 
 
+`ifndef MISTER_DE25
 wire flux_fifo_full;
+`endif
+`ifndef MISTER_DE25
 wire flux_fifo_empty;
+`endif
 
 // Small fifo for the flux based stuff
 MiSTerFloppyFifo fluxfifo 

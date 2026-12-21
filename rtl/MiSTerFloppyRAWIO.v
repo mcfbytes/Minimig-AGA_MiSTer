@@ -174,6 +174,11 @@ reg [5:0]			queueWrite				= 0;
 reg m_queueBusy = 0;
 assign o_queueBusy = m_queueBusy;  
 wire _selectChanging;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [2:0]   actualActiveDrive = 0;    // The drive that is currently selected on the expander
+reg [2:0]   idealActiveDrive = 0;     // The drive the OS thinks is selected but might not be yet
+`endif
 assign _selectChanging = actualActiveDrive != idealActiveDrive;
 
 localparam        IO_SDA					= 0;
@@ -273,9 +278,13 @@ wire [2:0]	liveSelectedDrive;
 assign liveSelectedDrive = _o_PinIBMDrive ?	((~i_nPin14)?3'd1:((~i_nPin12)?3'd2:3'd0)) : ((~i_nPin10)?3'd1:((~i_nPin12)?3'd2:((~i_nPin14)?3'd3:((~i_nPin6)?3'd4:3'd0))));
 
 									
+`ifndef MISTER_DE25
 reg [2:0]   actualActiveDrive = 0;    // The drive that is currently selected on the expander
+`endif
 reg [2:0]   selectedDriveRead = 0;    // The drive that *will* be selected after the next write to I2C
+`ifndef MISTER_DE25
 reg [2:0]   idealActiveDrive = 0;     // The drive the OS thinks is selected but might not be yet
+`endif
 	
 reg 			errorRetry = 0;			  // Allow one retry if an error occurs
 	

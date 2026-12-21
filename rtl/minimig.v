@@ -467,13 +467,19 @@ wire  [2:0] _iplx;			   //interrupt request lines from Paula
 wire        sel_cart;			//Action Replay RAM select
 wire [15:0] cart_data_out;
 wire [15:0] cart_data_mask;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire  [7:0] memory_config;		//memory configuration
+`endif
 wire        ar_on = cart_ar & memory_config[6];
 wire        ar_vsel;
 wire [23:1] ar_vadr;
 
 wire        usrrst;				//user reset from osd interface
 wire        hires;				//hires signal from Denise for interpolation filter enable in Amber
+`ifndef MISTER_DE25
 wire  [7:0] memory_config;		//memory configuration
+`endif
 wire  [4:0] floppy_config;		//floppy drives configuration (external settings, drive number and speed)
 wire  [11:0] floppy_ext_drive; // external floppy drive config
 reg         floppy_disabled = 1'b0;
@@ -512,7 +518,15 @@ wire [3:0] floppy_sel = {_sel3,_sel2,_sel1,_sel0} | {4{floppy_disabled}};
 assign pwr_led = ~_led;
 
 assign memcfg = {memory_config[7],memory_config[5:0]};
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg ovl; //kickstart overlay enable
+`endif
 wire force_turbo  = ~ovl;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [2:0] cachecfg_pre;
+`endif
 assign cachecfg = {cachecfg_pre[2],
                    force_turbo,
                    force_turbo};
@@ -641,7 +655,9 @@ paula PAULA1
 	.USER_OUT(USER_OUT)
 );
 
+`ifndef MISTER_DE25
 wire [2:0] cachecfg_pre;
+`endif
 //instantiate user IO
 userio USERIO1 
 (	
@@ -785,6 +801,10 @@ assign chip32_en = cpucfg[1] & (chipset_config[4] | (chipset_config[3] & ~cpucfg
 assign ram_long  = cpu_long_en & ~dbr & |bank[3:0];
 
 //instantiate cpu bridge
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        a2065_nrdy;
+`endif
 minimig_m68k_bridge CPU1 
 (
 	.clk(clk),
@@ -995,7 +1015,9 @@ minimig_syscontrol CONTROL1
 	.reset(sys_reset)
 );
 
+`ifndef MISTER_DE25
 reg ovl; //kickstart overlay enable
+`endif
 always @(posedge clk) begin
 	if(~_cpu_reset | ~_cpu_reset_in)       ovl <= 1;
 	else if(sel_cia_a & (cpu_lwr|cpu_hwr)) ovl <= 0;
@@ -1003,9 +1025,15 @@ end
 
 //-------------------------------------------------------------------------------------
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [63:0] rtc_reg;
+`endif
 wire [15:0] rtc_out = (sel_rtc && cpu_rd && !chipset_config[6]) ? {12'h000, rtc_reg[{cpu_address_out[5:2], 2'b00} +:4]} : 16'h0000;
 
+`ifndef MISTER_DE25
 reg [63:0] rtc_reg;
+`endif
 always @(posedge clk) begin
 	reg old_flg;
 	reg [31:0] cnt;
@@ -1049,7 +1077,9 @@ toccata #(
 // core sees only the 68k bus, an interrupt, and one memory port.
 
 wire [15:0] a2065_dout;
+`ifndef MISTER_DE25
 wire        a2065_nrdy;
+`endif
 
 a2065 a2065_inst (
 	.clk_sys          (clk),
@@ -1208,9 +1238,15 @@ assign custom_data_out[15:0] = agnus_data_out[15:0]
 
 //--------------------------------------------------------------------------------------
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg _rst;
+`endif
 assign _cpu_reset = _rst;
 
+`ifndef MISTER_DE25
 reg _rst;
+`endif
 always @(posedge clk) begin
 	reg r;
 	r <= ~(cpurst || sys_reset);

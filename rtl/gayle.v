@@ -125,9 +125,27 @@ end
 //0xda201c Status | Command
 //0xda3018 Control (not used because of 4xIDE)
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [15:0] ide0_readdata;
+wire [15:0] ide1_readdata;
+`endif
 assign ide_readdata = ide_address[4] ? ide1_readdata : ide0_readdata;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        ide0_intreq, ide0_drq, ide0_nodata;
+wire        ide1_intreq, ide1_drq, ide1_nodata;
+`endif
 assign led  = ide0_drq | ide1_drq;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire port_num;
+`endif
 assign nrdy = sel_tfr & !addr[4:2] & (port_num ? ide1_nodata : ide0_nodata);
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire intreq;
+`endif
 assign irq  = intreq & intena;
 
 reg longword_r;
@@ -137,13 +155,21 @@ always @(posedge clk) begin
 	else if (!addr[4:1]) longword_r <= longword;
 end
 
+`ifdef MISTER_DE25
+assign port_num = addr[12];
+`else
 wire port_num = addr[12];
+`endif
 wire data_wr  = wr_stb || ((addr[4:1] == 1) && wr);
 wire io_32    = (longword_r | longword) && rd;
 
 wire [31:0] ide0_data;
+`ifndef MISTER_DE25
 wire [15:0] ide0_readdata;
+`endif
+`ifndef MISTER_DE25
 wire        ide0_intreq, ide0_drq, ide0_nodata;
+`endif
 
 ide ide0
 (
@@ -172,8 +198,12 @@ ide ide0
 );
 
 wire [31:0] ide1_data;
+`ifndef MISTER_DE25
 wire [15:0] ide1_readdata;
+`endif
+`ifndef MISTER_DE25
 wire        ide1_intreq, ide1_drq, ide1_nodata;
+`endif
 
 ide ide1
 (
@@ -201,7 +231,11 @@ ide ide1
 	.mgmt_readdata(ide1_readdata)
 );
 
+`ifdef MISTER_DE25
+assign intreq = ide0_intreq | ide1_intreq;
+`else
 wire   intreq  = ide0_intreq | ide1_intreq;
+`endif
 wire   gayleid = ~gayleid_cnt[1] | gayleid_cnt[0];
 
 wire [31:0] tfr= port_num ? ide1_data : ide0_data;

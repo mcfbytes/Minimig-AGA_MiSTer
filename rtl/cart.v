@@ -88,10 +88,18 @@ module cart
 // RAM).  Other ROM writes are ignored.
 
 wire ar_area = ~dbr && (cpu_address_in[23:19]==5'b1010_1);                    // $A80000-$AFFFFF
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg ar_vis = 1'b0;      // shown: from the freeze until it hides
+`endif
 wire ar_snap = ar_area && ar_vis && (cpu_address_in[18:9]==10'b10_0111_1000);  // $ACF000-$ACF1FF
 wire ar_ctl  = ar_area && (cpu_address_in[18:2]==17'd0);                      // the control register's long word
 
 //  cart selected, is in stealth mode until first freeze, has to be available during halt to allow userio 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg stealth; //hide till first freeze request   
+`endif
 assign sel_cart = ar_en ? ((ar_area && (cpuhlt || (ar_vis && ~ar_snap && (cpu_rd || cpu_address_in[18])))) || ar_vsel) :
                           (~dbr && (cpu_address_in[23:19]==5'b1010_0) && (stealth | cpuhlt)); // $A00000
    
@@ -104,6 +112,10 @@ always @ (posedge clk) if (clk7_en) nmi_vec_adr2 <= nmi_addr[23:1] + 1'd1;
 wire nmi_vec_hi = (cpu_address_in[23:1] == nmi_vec_adr[23:1]);
 
 // override decoding of NMI
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg active=0;
+`endif
 assign ovr = active && ~dbr && ~ovl && cpu_rd && (nmi_vec_hi || (cpu_address_in[23:1] == nmi_vec_adr2));
 
 // custom NMI vector address output $a1000c (HRTmon); the Action Replay's
@@ -121,7 +133,9 @@ wire freeze_req = freeze && ~freeze_d;
 // the Action Replay's freezes: each bus cycle counts once, at the start of
 // its strobe (the bridge's strobes drop between two cycles, AS need not: the
 // 68020's cycles can follow each other with AS held)
+`ifndef MISTER_DE25
 reg ar_vis = 1'b0;      // shown: from the freeze until it hides
+`endif
 reg ar_hide = 1'b0;     // the control register written: hide at the next fetch from outside
 reg ar_rst = 1'b0;      // after a reset: freeze at the first word written to chip RAM
 reg [1:0] ar_mode = 2'b00;
@@ -202,8 +216,12 @@ always @ (posedge clk) begin
 end
 
 // overlay active
+`ifndef MISTER_DE25
 reg active=0;
+`endif
+`ifndef MISTER_DE25
 reg stealth; //hide till first freeze request   
+`endif
 always @ (posedge clk) begin
 	if (clk7_en) begin
 		if (cpu_rst) begin

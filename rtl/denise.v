@@ -188,6 +188,11 @@ always @(posedge clk) begin
 end
 
 assign rdram = bplcon2[8] & aga;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire          loct;       // 12-bit color palette select
+wire  [24-1:0] clut_rgb;    // colour table rgb data out
+`endif
 assign rgb_out = (reg_address_in[8:6] == COLORBASE[8:6]) && rdram
                    ? {4'b0000, loct ? {clut_rgb[19:16], clut_rgb[11:8], clut_rgb[3:0]}
                                     : {clut_rgb[23:20], clut_rgb[15:12], clut_rgb[7:4]}}
@@ -198,7 +203,9 @@ assign killehb = bplcon2[9] & ecs;
 reg  [16-1:0] bplcon3;    // bplcon3 register
 wire [ 3-1:0] bank;       // color bank select
 wire [ 3-1:0] pf2of;      // bitplane color table offset when playfield 2 has priority in dpf mode
+`ifndef MISTER_DE25
 wire          loct;       // 12-bit color palette select
+`endif
 wire [ 2-1:0] spres;      // sprite resolution select
 wire          brdrblnk;   // border blank enable; disabled when ECSENA is low
 //wire          brdntran;   // border area is non-transparent; disabled when ECSENA is low
@@ -410,7 +417,9 @@ denise_spritepriority spm0
 );
 
 // instantiate colour look up table
+`ifndef MISTER_DE25
 wire  [24-1:0] clut_rgb;    // colour table rgb data out
+`endif
 wire           ehb_en;      // ehb enable
 
 assign ehb_en = !killehb && !a1k && !ham && !dpf && (l_bpu == 4'd6);

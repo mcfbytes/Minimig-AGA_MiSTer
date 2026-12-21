@@ -147,6 +147,10 @@ reg   [7:0] pot1y;
 reg [3:0] potcnt;
 
 // button on the pot pins
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  [4-1:0] potcap;
+`endif
 always @ (posedge clk) begin
   if (clk7_en) begin
     if (reset) begin
@@ -179,7 +183,14 @@ wire joy2_pin5 = ~(potreg[13] & ~potreg[12]);
 wire joy1_pin5 = ~(potreg[9]  & ~potreg[8]);
 
 // potcap reg
+`ifndef MISTER_DE25
 reg  [4-1:0] potcap;
+`endif
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [8-1:0] cd32pad1_reg;
+reg [8-1:0] cd32pad2_reg;
+`endif
 always @ (posedge clk) begin
 	if (reset)
 		potcap <= 0;
@@ -209,7 +220,9 @@ end
 
 wire cd32pad1_reg_load  = joy1_pin5;
 wire cd32pad1_reg_shift = _fire0_dat && !fire1_d;
+`ifndef MISTER_DE25
 reg [8-1:0] cd32pad1_reg;
+`endif
 always @ (posedge clk) begin
 	if (reset)                   cd32pad1_reg <= 8'hff;
 	else if (cd32pad1_reg_load)  cd32pad1_reg <= {_djoy1[5], _djoy1[4], _djoy1[6], _djoy1[7], _djoy1[8], _djoy1[9], _djoy1[10], 1'b1};
@@ -225,7 +238,9 @@ end
 
 wire cd32pad2_reg_load  = joy2_pin5;
 wire cd32pad2_reg_shift = _fire1_dat && !fire2_d;
+`ifndef MISTER_DE25
 reg [8-1:0] cd32pad2_reg;
+`endif
 always @ (posedge clk) begin
 	if (reset)                   cd32pad2_reg <= 8'hff;
 	else if (cd32pad2_reg_load)  cd32pad2_reg <= {_djoy2[5], _djoy2[4], _djoy2[6], _djoy2[7], _djoy2[8], _djoy2[9], _djoy2[10], 1'b1};
@@ -309,6 +324,10 @@ end
 //--------------------------------------------------------------------------------------
 
 // data output multiplexer
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  [ 7:0] mouse0scr;
+`endif
 always @(*) begin
 	if ((reg_address_in[8:1]==JOY0DAT[8:1]) && joy1enable)//read port 1 joystick
 		data_out[15:0] = {mouse0dat[15:10] + dmouse0dat[15:10],dmouse0dat[9:8],mouse0dat[7:2] + dmouse0dat[7:2],dmouse0dat[1:0]};
@@ -348,7 +367,9 @@ assign test_data = data_in[15:0];
 //// mouse ////
 reg  [ 7:0] xcount;
 reg  [ 7:0] ycount;
+`ifndef MISTER_DE25
 reg  [ 7:0] mouse0scr;
+`endif
 
 // Movement can arrive faster than the Amiga polls JOY0DAT. Adding two
 // +/-127 packets directly makes the 8-bit difference appear to reverse.
@@ -435,10 +456,17 @@ reg [5:0] t_ide_config = 0;
 reg [7:0] t_cpu_config = 0;
 reg [6:0] t_chipset_config = 0;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: at module scope, so its initial value is applied once (Warning 16754)
+reg [5:0] ide_cfg = 0;
+reg [4:0] cpu_cfg = 0;
+`endif
 // configuration changes only while reset is active
 always @(posedge clk) begin
+`ifndef MISTER_DE25
 	reg [5:0] ide_cfg = 0;
 	reg [4:0] cpu_cfg = 0;
+`endif
 
 	if (reset) begin
 		chipset_config <= t_chipset_config;

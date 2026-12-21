@@ -192,8 +192,16 @@ always @(posedge clk) begin
 end
 
 reg [2:0] rd_r;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire rd_ready;
+`endif
 always @(posedge clk) rd_r <= rd_ready ? 3'd0 : {rd_r[1:0],aen & rd};
+`ifdef MISTER_DE25
+assign rd_ready = r_pal ? rd_r[2] : rd_r[0];
+`else
 wire rd_ready = r_pal ? rd_r[2] : rd_r[0];
+`endif
 
 assign pal_clk  = clk;
 assign pal_a    = rs[9:2];

@@ -24,9 +24,15 @@ module minimig_bankmapper
 	output [7:0] bank            // bank select
 );
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [7:0] bank_r;
+`endif
 assign bank = bank_r;
 
+`ifndef MISTER_DE25
 reg [7:0] bank_r;
+`endif
 
 always @(*) begin
 	bank_r[7:4] = { kick,kick256kmirror , chip3 | chip2 | chip1 | chip0,  kick1mb  | slow0 | slow1 | slow2 | cart} ;

@@ -111,6 +111,13 @@ always @(posedge clk) begin
 end
 
 //beamcounter read registers VPOSR and VHPOSR
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg ersy;
+wire [ 8:0] htotal;
+reg long_line;	 // long line signal for NTSC compatibility (actually long lines are not supported yet)
+reg long_frame; // 1 : long frame (313 lines); 0 : normal frame (312 lines)
+`endif
 always @(*) begin
 	if (reg_address_in[8:1]==VPOSR[8:1] || reg_address_in[8:1]==VPOSW[8:1])
 		data_out[15:0] = {long_frame,1'b0,ecs,ntsc,2'b00,{2{aga}},long_line,4'b0000,vpos_rb[10:8]};
@@ -149,7 +156,9 @@ wire varbeamen    = beamcon0_reg[ 7];
 
 
 // write ERSY bit of bplcon0 register (External ReSYnchronization - genlock)
+`ifndef MISTER_DE25
 reg ersy;
+`endif
 always @(posedge clk) begin
 	if (clk7_en) begin
 		if (reset)
@@ -230,7 +239,11 @@ always @ (posedge clk) begin
 end
 
 // programmable display mode values
+`ifdef MISTER_DE25
+assign htotal = varbeamen ? htotal_reg  : HTOTAL_VAL << 1;
+`else
 wire [ 8:0] htotal  =             varbeamen ? htotal_reg  : HTOTAL_VAL << 1; // line length of 227 CCKs in PAL mode (NTSC line length of 227.5 CCKs is not supported)
+`endif
 wire [ 8:0] hsstrt  = varhsyen && varbeamen ? hsstrt_reg  : HSSTRT_VAL[8:0];
 wire [ 8:0] hsstop  = varhsyen && varbeamen ? hsstop_reg  : HSSTOP_VAL[8:0];
 wire [ 8:0] hcenter = varhsyen && varbeamen ? hcenter_reg : HCENTER_VAL[8:0];
@@ -281,7 +294,9 @@ end
 always @(cck) hpos[0] = cck;
 
 //long line signal (not used, only for better NTSC compatibility)
+`ifndef MISTER_DE25
 reg long_line;	 // long line signal for NTSC compatibility (actually long lines are not supported yet)
+`endif
 always @(posedge clk) begin
 	if (clk7_en) begin
 		if (end_of_line)
@@ -314,6 +329,10 @@ assign eol = vpos_inc;
 
 //vertical position counter
 //vpos changes after hpos equals 3
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire last_line;
+`endif
 always @(posedge clk) begin
 	if (clk7_en) begin
 		if (reg_address_in[8:1]==VPOSW[8:1])
@@ -329,7 +348,13 @@ always @(posedge clk) begin
 end
 
 // long_frame - long frame signal used in interlaced mode
+`ifndef MISTER_DE25
 reg long_frame; // 1 : long frame (313 lines); 0 : normal frame (312 lines)
+`endif
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire end_of_frame;
+`endif
 always @(posedge clk) begin
 	if (clk7_en) begin
 		if (reset)
@@ -358,12 +383,20 @@ end
 
 //in non-interlaced display the last line is equal to vtotal or vtotal+1 (depends on long_frame)
 //in interlaced mode every second frame is vtotal+1 long
+`ifdef MISTER_DE25
+assign last_line = long_frame ? extra_line : vpos_equ_vtotal;
+`else
 wire last_line = long_frame ? extra_line : vpos_equ_vtotal;
+`endif
 
 assign field1 = (~long_frame) & lace;
 
 //generate end of frame signal
+`ifdef MISTER_DE25
+assign end_of_frame = vpos_inc & last_line;
+`else
 wire end_of_frame = vpos_inc & last_line;
+`endif
 
 //external signal assigment
 assign eof = end_of_frame;

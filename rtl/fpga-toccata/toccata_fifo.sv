@@ -22,14 +22,25 @@ module toccata_fifo #(
 );
 
 // Internal variables
+`ifdef MISTER_DE25
+(* ramstyle = "M20K" *)
+`else
 (* ramstyle = "M10K" *)
+`endif
 logic [DATA_WIDTH-1:0] fifo_array [FIFO_DEPTH-1:0];
 // int read_ptr = 0, write_ptr = 0;
 logic [$clog2(FIFO_DEPTH): 0] count; // To handle full and empty states
 logic [$clog2(FIFO_DEPTH)-1: 0] write_ptr = 0;
+`ifdef MISTER_DE25
+// MISTER_DE25: no initialiser on a net always_comb writes (the same logic)
+logic [$clog2(FIFO_DEPTH)-1: 0] write_ptr_next;
+logic [$clog2(FIFO_DEPTH)-1: 0] read_ptr = 0;
+logic [$clog2(FIFO_DEPTH)-1: 0] read_ptr_next;
+`else
 logic [$clog2(FIFO_DEPTH)-1: 0] write_ptr_next = 0;
 logic [$clog2(FIFO_DEPTH)-1: 0] read_ptr = 0;
 logic [$clog2(FIFO_DEPTH)-1: 0] read_ptr_next = 0;
+`endif
 
 logic [DATA_WIDTH-1:0] output_next;
 

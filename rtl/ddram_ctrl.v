@@ -103,6 +103,11 @@ wire        cache_init_done;
 wire        cache_clear_pending;
 reg         blt_cache_clr;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg        ddr_swap;
+reg [15:0] ddr_data;
+`endif
 cpu_cache_new
 #(.LINE_TAKE(1))
 cpu_cache
@@ -437,8 +442,12 @@ ddram_hold hold
 
 assign mem2_readdata = DDRAM_DOUT;
 
+`ifndef MISTER_DE25
 reg        ddr_swap;
+`endif
+`ifndef MISTER_DE25
 reg [15:0] ddr_data;
+`endif
 
 reg  [2:0] state = 0;
 reg  [1:0] ba;

@@ -44,11 +44,23 @@ always @(posedge CLK) begin
 	end
 end
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg       SCLK;
+`endif
 assign I2C_SCL = (SCLK | I2C_CLOCK) ? 1'b1 : 1'b0;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [3:0] SDO;
+`endif
 assign I2C_enableRead = SDO[3] ? 1'b1 : 1'b0;
 
+`ifndef MISTER_DE25
 reg       SCLK;
+`endif
+`ifndef MISTER_DE25
 reg [3:0] SDO;
+`endif
 reg [0:7] rdata;
 
 reg  [5:0] SD_COUNTER;
@@ -63,9 +75,15 @@ end
 
 assign I2C_RDATA = rdata;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: at module scope, so its initial value is applied once (Warning 16754)
+reg old_st = 0;
+`endif
 always @(posedge CLK) begin
 	reg old_clk;
+`ifndef MISTER_DE25
 	reg old_st = 0;
+`endif
 	reg rd,len;
 
 	old_clk <= I2C_CLOCK;

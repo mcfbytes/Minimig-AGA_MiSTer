@@ -89,14 +89,30 @@ module hps_ext
 	input             cdtv_card_dirty
 );
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [15:0] io_dout;
+`endif
 assign EXT_BUS[15:0] = io_fpga ? fpga_dout : io_dout;
 assign io_din = EXT_BUS[31:16];
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg        dout_en;
+`endif
 assign EXT_BUS[32] = dout_en | io_fpga;
 assign io_strobe = EXT_BUS[33];
 assign io_uio = EXT_BUS[34];
 assign io_fpga = EXT_BUS[35];
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+localparam UIO_GET_VMODE = 'h2C;
+`endif
 localparam EXT_CMD_MIN  = UIO_GET_VMODE;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+localparam UIO_SET_VPOS  = 'h2D;
+`endif
 localparam EXT_CMD_MAX  = UIO_SET_VPOS;
 localparam EXT_CMD_MIN2 = 'h61;
 localparam EXT_CMD_MAX2 = 'h63;
@@ -104,18 +120,34 @@ localparam EXT_CMD_MAX2 = 'h63;
 localparam UIO_MOUSE     = 'h04;
 localparam UIO_KEYBOARD  = 'h05;
 localparam UIO_KBD_OSD   = 'h06;
+`ifndef MISTER_DE25
 localparam UIO_GET_VMODE = 'h2C;
+`endif
+`ifndef MISTER_DE25
 localparam UIO_SET_VPOS  = 'h2D;
+`endif
 
+`ifndef MISTER_DE25
 reg [15:0] io_dout;
+`endif
+`ifndef MISTER_DE25
 reg        dout_en;
+`endif
 reg  [4:0] byte_cnt;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: at module scope, so its initial value is applied once (Warning 16754)
+reg ide_cs = 0;
+reg cdda_cs = 0;
+reg cdda_cs_flush = 0;
+`endif
 always@(posedge clk_sys) begin : main_proc
 	reg [15:0] cmd;
+`ifndef MISTER_DE25
 	reg ide_cs = 0;
 	reg cdda_cs = 0;
 	reg cdda_cs_flush = 0;
+`endif
 
 	sset <= 0;
 

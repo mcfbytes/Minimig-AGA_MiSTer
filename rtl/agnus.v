@@ -115,9 +115,19 @@ parameter BLS_CNT_MAX = 3;    //when CPU misses the bus for 3 consecutive memory
 //--------------------------------------------------------------------------------------
 
 //register address bus output
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [8:1] reg_address;    //local register address bus
+`endif
 assign reg_address_out = reg_address;
 
 //data out multiplexer
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg [15:0] dmaconr;      //dma control read register
+wire [15:0] data_blt;        //blitter dma engine data out
+wire [15:0] data_bmc;  //beam counter data out
+`endif
 assign data_out = data_bmc | dmaconr | data_blt;
 
 //cpu address decoder
@@ -125,18 +135,58 @@ wire [8:1] reg_address_cpu = (aen&(rd|hwr|lwr)) ? address_in : 8'hFF;
 
 //--------------------------------------------------------------------------------------
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire spren;
+wire        req_spr;         //sprite dma request
+`endif
 wire dma_spr = req_spr & spren; //sprite dma is using its slot
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire copen;
+wire        req_cop;         //copper dma request
+`endif
 wire dma_cop = req_cop & copen; //copper dma is using its slot
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire blten;
+wire        req_blt;         //blitter dma request
+`endif
 wire dma_blt = req_blt & blten; //blitter dma is using its slot
 
 reg       ack_cop;        //copper dma acknowledge
 reg       ack_blt;        //blitter dma acknowledge
 reg       ack_spr;        //sprite dma acknowledge
+`ifndef MISTER_DE25
 reg [8:1] reg_address;    //local register address bus
+`endif
 
 //chip address, register address and control signal multiplexer
 //AND dma priority handler
 //first item in this if else if list has highest priority
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire  dma_ref;        //refresh dma slots
+wire        dma_dsk;         //disk dma uses its slot
+wire        wr_dsk;          //disk dma engine write enable out
+wire [20:1] address_dsk;     //disk dma engine chip address out
+wire  [8:1] reg_address_dsk; //disk dma engine register address out
+wire        dma_aud;         //audio dma uses its slot
+wire [20:1] address_aud;     //audio dma engine chip address out
+wire  [8:1] reg_address_aud; //audio dma engine register address out
+wire        dma_bpl;         //bitplane dma engine uses it's slot
+wire [20:1] address_bpl;     //bitplane dma engine chip address out
+wire  [8:1] reg_address_bpl; //bitplane dma engine register address out
+wire [20:1] address_spr;     //sprite dma engine chip address out
+wire  [8:1] reg_address_spr; //sprite dma engine register address out
+wire [20:1] address_cop;     //copper dma engine chip address out
+wire  [8:1] reg_address_cop; //copper dma engine register address out
+reg [1:0] bls_cnt;      //blitter slowdown counter, counts memory cycles when the CPU misses the bus
+wire        blit_flush;
+wire [20:1] address_blt;     //blitter dma engine chip address out
+wire  [8:1] reg_address_blt; //blitter dma engine register address out
+wire        we_blt;          //blitter dma engine write enable out
+`endif
 always @(*)
 begin
 	if (dma_dsk) begin
@@ -232,9 +282,16 @@ end
 //--------------------------------------------------------------------------------------
 
 reg [12:0] dmacon;
+`ifndef MISTER_DE25
 reg [15:0] dmaconr;      //dma control read register
+`endif
 
 //dma control register read
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        blit_busy;       //blitter busy status
+wire        blit_zero;       //blitter zero status
+`endif
 always @(*) begin
 	if (reg_address[8:1]==DMACONR[8:1]) dmaconr[15:0] <= {1'b0, blit_busy, blit_zero, dmacon[12:0]};
 	else                                dmaconr <= 0;
@@ -255,9 +312,21 @@ end
 //assign dma enable bits
 wire bltpri = dmacon[10];
 wire bplen  = dmacon[8] & dmacon[9];
+`ifdef MISTER_DE25
+assign copen = dmacon[7] & dmacon[9];
+`else
 wire copen  = dmacon[7] & dmacon[9];
+`endif
+`ifdef MISTER_DE25
+assign blten = dmacon[6] & dmacon[9];
+`else
 wire blten  = dmacon[6] & dmacon[9];
+`endif
+`ifdef MISTER_DE25
+assign spren = dmacon[5] & dmacon[9];
+`else
 wire spren  = dmacon[5] & dmacon[9];
+`endif
 
 //copper dma is enabled only when any higher priority dma channel is inactive
 //copper uses dma slots which can be optionally assigned only to bitplane dma (also to blitter but it has lower priority than copper)
@@ -269,18 +338,32 @@ wire ena_blt = ~(dma_ref | dma_dsk | dma_aud | dma_spr | dma_bpl | dma_cop) && (
 
 //--------------------------------------------------------------------------------------
 
+`ifndef MISTER_DE25
 wire  dma_ref;        //refresh dma slots
+`endif
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire  [8:0] hpos;      //alternative horizontal beam counter
+`endif
 agnus_refresh ref1
 (
 	.hpos(hpos),
 	.dma(dma_ref)
 );
 
+`ifndef MISTER_DE25
 wire        dma_dsk;         //disk dma uses its slot
+`endif
+`ifndef MISTER_DE25
 wire        wr_dsk;          //disk dma engine write enable out
+`endif
+`ifndef MISTER_DE25
 wire [20:1] address_dsk;     //disk dma engine chip address out
+`endif
+`ifndef MISTER_DE25
 wire  [8:1] reg_address_dsk; //disk dma engine register address out
+`endif
 
 //instantiate disk dma engine
 agnus_diskdma dsk1
@@ -301,9 +384,15 @@ agnus_diskdma dsk1
 
 //--------------------------------------------------------------------------------------
 
+`ifndef MISTER_DE25
 wire        dma_aud;         //audio dma uses its slot
+`endif
+`ifndef MISTER_DE25
 wire [20:1] address_aud;     //audio dma engine chip address out
+`endif
+`ifndef MISTER_DE25
 wire  [8:1] reg_address_aud; //audio dma engine register address out
+`endif
 
 //instantiate audio dma engine
 agnus_audiodma aud1
@@ -322,7 +411,9 @@ agnus_audiodma aud1
 
 //--------------------------------------------------------------------------------------
 
+`ifndef MISTER_DE25
 wire        dma_bpl;         //bitplane dma engine uses it's slot
+`endif
 assign bitplane_dma = dma_bpl;
 
 always @(posedge clk) begin
@@ -341,11 +432,19 @@ always @(posedge clk) begin
 	end
 end
 
+`ifndef MISTER_DE25
 wire [20:1] address_bpl;     //bitplane dma engine chip address out
+`endif
+`ifndef MISTER_DE25
 wire  [8:1] reg_address_bpl; //bitplane dma engine register address out
+`endif
 assign bitplane_fetch_unit_start = clk7_en && hpos[0] && (reg_address_bpl == 8'h8F);
 
 //instantiate bitplane dma
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [10:0] vpos;      //vertical beam counter
+`endif
 agnus_bitplanedma bpd1
 (
 	.clk(clk),
@@ -369,11 +468,22 @@ agnus_bitplanedma bpd1
 
 //--------------------------------------------------------------------------------------
 
+`ifndef MISTER_DE25
 wire        req_spr;         //sprite dma request
+`endif
+`ifndef MISTER_DE25
 wire [20:1] address_spr;     //sprite dma engine chip address out
+`endif
+`ifndef MISTER_DE25
 wire  [8:1] reg_address_spr; //sprite dma engine register address out
+`endif
 
 //instantiate sprite dma engine
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire        vbl;       //JB: vertical blanking
+wire        vblend;    //JB: last line of vertical blanking
+`endif
 agnus_spritedma spr1
 (
 	.clk(clk),
@@ -395,9 +505,15 @@ agnus_spritedma spr1
 
 //--------------------------------------------------------------------------------------
 
+`ifndef MISTER_DE25
 wire        req_cop;         //copper dma request
+`endif
+`ifndef MISTER_DE25
 wire [20:1] address_cop;     //copper dma engine chip address out
+`endif
+`ifndef MISTER_DE25
 wire  [8:1] reg_address_cop; //copper dma engine register address out
+`endif
 
 //instantiate copper
 agnus_copper cp1
@@ -421,7 +537,9 @@ agnus_copper cp1
 
 //--------------------------------------------------------------------------------------
 
+`ifndef MISTER_DE25
 reg [1:0] bls_cnt;      //blitter slowdown counter, counts memory cycles when the CPU misses the bus
+`endif
 
 always @(posedge clk) if (clk7_en) begin
 	if (!cck)
@@ -429,15 +547,31 @@ always @(posedge clk) if (clk7_en) begin
 		else if (bls_cnt[1:0] != BLS_CNT_MAX) bls_cnt <= bls_cnt + 2'b01;
 end
 
+`ifndef MISTER_DE25
 wire        blit_busy;       //blitter busy status
+`endif
 wire        blit_active;
+`ifndef MISTER_DE25
 wire        blit_flush;
+`endif
+`ifndef MISTER_DE25
 wire        blit_zero;       //blitter zero status
+`endif
+`ifndef MISTER_DE25
 wire        req_blt;         //blitter dma request
+`endif
+`ifndef MISTER_DE25
 wire [20:1] address_blt;     //blitter dma engine chip address out
+`endif
+`ifndef MISTER_DE25
 wire  [8:1] reg_address_blt; //blitter dma engine register address out
+`endif
+`ifndef MISTER_DE25
 wire [15:0] data_blt;        //blitter dma engine data out
+`endif
+`ifndef MISTER_DE25
 wire        we_blt;          //blitter dma engine write enable out
+`endif
 
 //instantiate blitter
 agnus_blitter bl1
@@ -467,11 +601,21 @@ assign blit_nasty = bltpri & blten & blit_active;
 
 //--------------------------------------------------------------------------------------
 
+`ifndef MISTER_DE25
 wire  [8:0] hpos;      //alternative horizontal beam counter
+`endif
+`ifndef MISTER_DE25
 wire [10:0] vpos;      //vertical beam counter
+`endif
+`ifndef MISTER_DE25
 wire        vbl;       //JB: vertical blanking
+`endif
+`ifndef MISTER_DE25
 wire        vblend;    //JB: last line of vertical blanking
+`endif
+`ifndef MISTER_DE25
 wire [15:0] data_bmc;  //beam counter data out
+`endif
 
 //instantiate beam counters
 agnus_beamcounter  bc1

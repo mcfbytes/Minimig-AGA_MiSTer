@@ -113,24 +113,63 @@ assign dcache_sw_en = 1'b1;
 wire        ec020      = (cpucfg[1:0] == 2'b11) & cpucfg[2];
 wire        ec030      = (cpucfg[1:0] == 2'b10) & cpucfg[2];
 wire        z3cpu      = cpucfg[1] & ~ec020;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [31:0] cpu_addr_p;
+`endif
 wire [31:0] cpu_addr_m = ec020 ? {8'd0, cpu_addr_p[23:0]} : cpu_addr_p;
 
-wire   ramsel_i     = cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_dd | sel_rtg);
-assign ramsel       = ramsel_i & ~req_gate;
-assign ramshared    = sel_dd;
-
-// NMI
-always @(posedge clk) nmi_addr <= vbr + 32'h7c;
-reg [31:0] nmi_addr2;
-always @(posedge clk) nmi_addr2 <= vbr + 32'h7e;
-
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 wire sel_chipram;
 wire sel_kickram;
 wire sel_zram;
 wire sel_dd;
 wire sel_rtg;
+wire sel_nmi_vector;
+wire cpu_req;
+`endif
+wire   ramsel_i     = cpu_req & ~sel_nmi_vector & (sel_zram | sel_chipram | sel_kickram | sel_dd | sel_rtg);
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire req_gate;
+`endif
+assign ramsel       = ramsel_i & ~req_gate;
+assign ramshared    = sel_dd;
+
+// NMI
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  [31:0] vbr;
+`endif
+always @(posedge clk) nmi_addr <= vbr + 32'h7c;
+reg [31:0] nmi_addr2;
+always @(posedge clk) nmi_addr2 <= vbr + 32'h7e;
+
+`ifndef MISTER_DE25
+wire sel_chipram;
+`endif
+`ifndef MISTER_DE25
+wire sel_kickram;
+`endif
+`ifndef MISTER_DE25
+wire sel_zram;
+`endif
+`ifndef MISTER_DE25
+wire sel_dd;
+`endif
+`ifndef MISTER_DE25
+wire sel_rtg;
+`endif
 assign rtg_reg_sel = rtg_ena & (cpu_addr_m[31:24] == rtg_base) & cpu_addr_m[23] & ~|cpu_addr_m[22:16];
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  [31:0] cpu_addr;
+reg         wr;
+wire cchip;
+wire ckick;
+`endif
 memory_router u_memory_router
 (
 	.cpu_addr      (cpu_addr      ),
@@ -158,33 +197,93 @@ memory_router u_memory_router
 
 // we route everything hrtmon related through cart.v (needs a couple of signals to
 // decide what to do, would not be good style to replicate that here).
+`ifdef MISTER_DE25
+assign sel_nmi_vector = ((cpu_addr[31:1] == nmi_addr[31:1]) || (cpu_addr[31:1] == nmi_addr2[31:1])) && (cpustate == 2);
+`else
 wire sel_nmi_vector = ((cpu_addr[31:1] == nmi_addr[31:1]) || (cpu_addr[31:1] == nmi_addr2[31:1])) && (cpustate == 2);
+`endif
 
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg         uds_in;
+reg         lds_in;
+`endif
 assign ramlds = sel_rtg ? uds_in : lds_in;
 assign ramuds = sel_rtg ? lds_in : uds_in;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  [15:0] cpu_dout;
+`endif
 assign ramdin = sel_rtg ? {cpu_dout[7:0],cpu_dout[15:8]} : cpu_dout;
 
 assign fastchip_lds = lds_in | req_gate;
 assign fastchip_uds = uds_in | req_gate;
 assign fastchip_rnw = wr;
 
+`ifndef MISTER_DE25
 reg  [31:0] cpu_addr;
+`endif
+`ifndef MISTER_DE25
 reg  [15:0] cpu_dout;
+`endif
 wire        zram_sel   = |ramaddr[28:26];
 wire  [1:0] ramdat_sel = {ramsel_i & zram_sel, ramsel_i & (~zram_sel | sel_rtg)};
 wire [15:0] cpu_din_o  = fastchip_selack ? fastchip_dout :
                          cdtv_selack ? cdtv_din :
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  [15:0] chip_data;
+reg [3:0] autocfg_data;
+wire sel_autoconfig;
+`endif
                          {sel_autoconfig ? autocfg_data : chip_data[15:12], chip_data[11:0]};
 wire [15:0] cpu_din    = (ramdat_sel == 1) ? ramdout :
                          (ramdat_sel == 2) ? ramdout2 :
                          (ramdat_sel == 3) ? {ramdout2[7:0], ramdout2[15:8]} : cpu_din_o;
+`ifndef MISTER_DE25
 reg         wr;
+`endif
+`ifndef MISTER_DE25
 reg         uds_in;
+`endif
+`ifndef MISTER_DE25
 reg         lds_in;
+`endif
+`ifndef MISTER_DE25
 reg  [15:0] chip_data;
+`endif
+`ifndef MISTER_DE25
 reg  [31:0] vbr;
+`endif
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [15:0] cpu_dout_p;
+wire  [1:0] cpustate_p;
+wire [3:0] cacr_m;
+wire [31:0] vbr_p;
+wire        wr_p;
+wire        uds_p;
+wire        lds_p;
+wire        reset_out_p;
+wire        longword;
+wire [15:0] cpu_dout_o;
+wire [23:1] cpu_addr_o;
+wire        wr_o;
+wire        as_o;
+wire        uds_o;
+wire        lds_o;
+wire        reset_out_o;
+reg [15:0] chipdout_i;
+reg        c_as,c_rw,c_uds,c_lds;
+reg        c_long;
+reg [23:2] w32_adr;
+reg [15:0] w32_hi;
+reg        w32_fl;
+reg         if_go, if_lo, if_dn, if_l, if_a1, if_s;
+reg  [23:2] if_a;
+`endif
 always @* begin
 	if(cpucfg[1:0]) begin
 		cpu_dout     = cpu_dout_p;
@@ -232,17 +331,39 @@ always @* begin
 	end
 end
 
+`ifndef MISTER_DE25
 wire [15:0] cpu_dout_p;
+`endif
+`ifndef MISTER_DE25
 wire [31:0] cpu_addr_p;
+`endif
+`ifndef MISTER_DE25
 wire  [1:0] cpustate_p;
+`endif
 wire  [3:0] cacr_p;
+`ifdef MISTER_DE25
+assign cacr_m = {cacr_p[3:1], cacr_p[0] | ec020 | (cpucfg[1:0] == 2'b10)};
+`else
 wire  [3:0] cacr_m = {cacr_p[3:1], cacr_p[0] | ec020 | (cpucfg[1:0] == 2'b10)};
+`endif
+`ifndef MISTER_DE25
 wire [31:0] vbr_p;
+`endif
+`ifndef MISTER_DE25
 wire        wr_p;
+`endif
+`ifndef MISTER_DE25
 wire        uds_p;
+`endif
+`ifndef MISTER_DE25
 wire        lds_p;
+`endif
+`ifndef MISTER_DE25
 wire        reset_out_p;
+`endif
+`ifndef MISTER_DE25
 wire        longword;
+`endif
 wire        opc_start;
 wire [15:0] opc_out;
 wire        opc_cond;
@@ -259,6 +380,12 @@ wire  [2:0] fc_p;
 wire        cacr_wr;
 wire  [5:0] caar;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire cpu030;
+wire clkena_p_throttled;
+reg [2:0] cpu_ipl;
+`endif
 TG68KdotC_Kernel
 #(
 	.sr_read(2),        // 0=>user,   1=>privileged,    2=>switchable with CPU(0)
@@ -310,14 +437,28 @@ cpu_inst_p
   .vbr_out(vbr_p)
 );
 
+`ifndef MISTER_DE25
 wire [15:0] cpu_dout_o;
+`endif
+`ifndef MISTER_DE25
 wire [23:1] cpu_addr_o;
+`endif
 wire  [2:0] fc_o;
+`ifndef MISTER_DE25
 wire        wr_o;
+`endif
+`ifndef MISTER_DE25
 wire        as_o;
+`endif
+`ifndef MISTER_DE25
 wire        uds_o;
+`endif
+`ifndef MISTER_DE25
 wire        lds_o;
+`endif
+`ifndef MISTER_DE25
 wire        reset_out_o;
+`endif
 
 fx68k cpu_inst_o
 (
@@ -352,13 +493,37 @@ fx68k cpu_inst_o
 	.eab(cpu_addr_o)
 );
 
+`ifdef MISTER_DE25
+assign cpu_req = (cpustate != 1);
+`else
 wire cpu_req = (cpustate != 1);
+`endif
 
-wire cchip = turbochip_d & !cpustate;
-wire ckick = turbokick_d & !cpustate;
-
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 reg turbochip_d;
+`endif
+`ifdef MISTER_DE25
+assign cchip = turbochip_d & !cpustate;
+`else
+wire cchip = turbochip_d & !cpustate;
+`endif
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 reg turbokick_d;
+`endif
+`ifdef MISTER_DE25
+assign ckick = turbokick_d & !cpustate;
+`else
+wire ckick = turbokick_d & !cpustate;
+`endif
+
+`ifndef MISTER_DE25
+reg turbochip_d;
+`endif
+`ifndef MISTER_DE25
+reg turbokick_d;
+`endif
 reg ic_ena;
 always @(posedge clk) begin
 	if (~reset | ~reset_out) begin
@@ -373,7 +538,11 @@ always @(posedge clk) begin
 	end
 end
 
+`ifdef MISTER_DE25
+assign cpu030 = (cpucfg[1:0] == 2'b10);
+`else
 wire cpu030        = (cpucfg[1:0] == 2'b10);
+`endif
 wire stock_speed   = cpucfg[2] & (cpucfg[1:0] == 2'b11);
 (* keep *) wire clkena_p_thr;
 (* keep *) wire clkena_p_rest;
@@ -420,10 +589,22 @@ always @(posedge clk) begin
 	else if (cpu_req & ~cyc_hold) inflight <= 1;
 end
 
+`ifdef MISTER_DE25
+assign req_gate = cyc_hold & ~inflight;
+`else
 wire req_gate = cyc_hold & ~inflight;
+`endif
 assign clkena_p_thr  = cpu_req ? ~req_gate : ~cyc_hold;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg        chipready;
+`endif
 assign clkena_p_rest = (~cpu_req | chipready | fastchip_ready) & clkena_p_thr;
+`ifdef MISTER_DE25
+assign clkena_p_throttled = clkena_p_rest | (ramready & clkena_p_thr);
+`else
 wire clkena_p_throttled = clkena_p_rest | (ramready & clkena_p_thr);
+`endif
 
 assign s21_en    = cpu030;
 assign ramlong1  = long_cand & s21_en & sel_zram & ~sel_rtg & ~sel_dd & ~req_gate;
@@ -431,7 +612,14 @@ assign ramdin_lo = cpu_dout_lo_p;
 assign long_ack  = ramlong1 & ramready_l;
 
 reg       chipreq;
+`ifndef MISTER_DE25
 reg [2:0] cpu_ipl;
+`endif
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+reg  [2:0] ipl_i;
+reg         ic_we, ic_clr, ic_clre, ic_nq;
+`endif
 always @(posedge clk) begin
 	chipreq <= cpu_req & ~ramsel_i & ~fastchip_selack & ~req_gate & ~skip_rd & ~ic_nq;
 	cpu_ipl <= ipl_i;
@@ -446,15 +634,31 @@ end
 wire c32 = chip32_en & longword & ~uds_in & ~lds_in & ~|cpu_addr_m[1:0] & ~|cpu_addr_m[31:21] &
            ~sel_nmi_vector & ~ramsel_i & ~fastchip_selack & ~cdtv_selack;
 
+`ifndef MISTER_DE25
 reg        chipready;
+`endif
+`ifndef MISTER_DE25
 reg [15:0] chipdout_i;
+`endif
+`ifndef MISTER_DE25
 reg  [2:0] ipl_i;
+`endif
+`ifndef MISTER_DE25
 reg        c_as,c_rw,c_uds,c_lds;
+`endif
+`ifndef MISTER_DE25
 reg        c_long;
+`endif
 reg        w32;
+`ifndef MISTER_DE25
 reg [23:2] w32_adr;
+`endif
+`ifndef MISTER_DE25
 reg [15:0] w32_hi;
+`endif
+`ifndef MISTER_DE25
 reg        w32_fl;
+`endif
 reg        r32;
 reg [23:2] r32_adr;
 reg [15:0] r32_lo;
@@ -469,15 +673,21 @@ reg  [16:0] ic_tq;
 reg  [31:0] ic_dq;
 reg         ic_vq, ic_qv;
 reg  [23:2] ic_qa;
+`ifndef MISTER_DE25
 reg         ic_we, ic_clr, ic_clre, ic_nq;
+`endif
 reg   [5:0] ic_wa;
 reg  [16:0] ic_wt;
 reg  [31:0] ic_wd;
 reg         ih_v;
 reg  [23:2] ih_a;
 reg  [31:0] ih_d;
+`ifndef MISTER_DE25
 reg         if_go, if_lo, if_dn, if_l, if_a1, if_s;
+`endif
+`ifndef MISTER_DE25
 reg  [23:2] if_a;
+`endif
 reg  [15:0] if_hi, if_lw;
 reg         nf_v, nf_s;
 reg  [23:2] nf_a;
@@ -686,7 +896,9 @@ reg       ac_a2065;
 reg       ac_cdtv;
 reg       ac_rtg;
 reg [2:0] ac_memcard;
+`ifndef MISTER_DE25
 reg [3:0] autocfg_data;
+`endif
 
 
 always @(*) begin
@@ -802,7 +1014,11 @@ always @(*) begin
 	end
 end
 
+`ifdef MISTER_DE25
+assign sel_autoconfig = (chip_addr[23:16] == 8'b11101000) && (ac_memcard || ac_toccata || ac_a2065 || ac_cdtv || ac_rtg);
+`else
 wire sel_autoconfig = (chip_addr[23:16] == 8'b11101000) && (ac_memcard || ac_toccata || ac_a2065 || ac_cdtv || ac_rtg);
+`endif
 
 always @(posedge clk) begin
 	reg old_uds;

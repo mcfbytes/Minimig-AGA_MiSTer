@@ -307,7 +307,12 @@ module fx68k(
 	wire [15:0] psw = { pswT, 1'b0, pswS, 2'b00, pswI, ccr};
 
 	reg [15:0] ftu;
+`ifdef MISTER_DE25
+	logic [15:0] Irc; // MISTER_DE25: driven only by a port (Error 13458)
+	reg [15:0] Ir, Ird;
+`else
 	reg [15:0] Irc, Ir, Ird;
+`endif
 	
 	wire [15:0] alue;
 	wire [15:0] Abl;

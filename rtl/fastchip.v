@@ -110,12 +110,36 @@ module fastchip
 
 localparam NATIVE_CD32 = 1;
 
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire sel_akiko;
+wire sel_ide;
+wire sel_gayle;
+wire sel_rtg;
+`endif
 assign sel_ack = sel_akiko  | sel_ide   | sel_rtg   | sel_gayle;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire ide_ready;
+wire        rtg_ready;
+`endif
 assign ready   = sel_akiko  | ide_ready | rtg_ready;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
+wire [15:0] akiko_dout;
+wire [15:0] ide_dout;
+wire [15:0] rtg_dout;
+`endif
 assign dout    = akiko_dout | ide_dout  | rtg_dout;
 
+`ifdef MISTER_DE25
+assign sel_akiko = sel && (addr[23:8] == 'hB800);
+`else
 wire        sel_akiko = sel && (addr[23:8] == 'hB800);
+`endif
+`ifndef MISTER_DE25
 wire [15:0] akiko_dout;
+`endif
 
 wire        akiko_hps_cmd_pending;
 wire  [7:0] akiko_hps_cmd_byte;
@@ -230,16 +254,36 @@ akiko_hps_bridge akiko_hps_bridge
 	.nvr_dirty_out(akiko_uio_nvr_dirty)
 );
 
+`ifdef MISTER_DE25
+assign sel_ide = ide_ena && sel && addr[23:16] ==  8'b1101_1010;
+`else
 wire sel_ide   = ide_ena && sel && addr[23:16] ==  8'b1101_1010;       //IDE registers at $DA0000 - $DAFFFF	
+`endif
+`ifdef MISTER_DE25
+assign sel_gayle = ide_ena && sel && addr[23:12] == 12'b1101_1110_0001;
+`else
 wire sel_gayle = ide_ena && sel && addr[23:12] == 12'b1101_1110_0001;  //GAYLE registers at $DE1000 - $DE1FFF
+`endif
 
 reg ide_ack;
 always @(posedge clk_sys) ide_ack <= (sel_ide | sel_gayle);
 
-wire ide_ready = ide_ack & (sel_ide | sel_gayle) & ~(ide_nrdy & rnw);
-
-wire [15:0] ide_dout;
+`ifdef MISTER_DE25
+// MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 wire        ide_nrdy;
+`endif
+`ifdef MISTER_DE25
+assign ide_ready = ide_ack & (sel_ide | sel_gayle) & ~(ide_nrdy & rnw);
+`else
+wire ide_ready = ide_ack & (sel_ide | sel_gayle) & ~(ide_nrdy & rnw);
+`endif
+
+`ifndef MISTER_DE25
+wire [15:0] ide_dout;
+`endif
+`ifndef MISTER_DE25
+wire        ide_nrdy;
+`endif
 
 gayle gayle
 (
@@ -267,9 +311,17 @@ gayle gayle
 	.led(ide_led)
 );
 
+`ifdef MISTER_DE25
+assign sel_rtg = sel && (rtg_reg_sel || (!sel_akiko && (addr[23:12] == 'hB80)));
+`else
 wire        sel_rtg = sel && (rtg_reg_sel || (!sel_akiko && (addr[23:12] == 'hB80)));
+`endif
+`ifndef MISTER_DE25
 wire [15:0] rtg_dout;
+`endif
+`ifndef MISTER_DE25
 wire        rtg_ready;
+`endif
 
 rtg rtg
 (
