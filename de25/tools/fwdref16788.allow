@@ -8,3 +8,10 @@
 audio_out.sv de25_flt.cnt[0]
 # ascal.vhd: o_ler0's bit 7 is unused at the OHRES this build sets (2048)
 ascal.vhd o_ler0.r[7]
+# Minimig's own (each a constant bit the DE10's Quartus 17 also ties to 0; de25/NOTES.md, fit 3):
+# toccata.sv: the dummy capture's rd input is never driven, as on the DE10
+toccata.sv cap.rd
+# MiSTerFloppyPLL.v: only leadlag[0] is ever assigned; bit 1 keeps its 0
+MiSTerFloppyPLL.v leadlag[1]
+# drive_sounds.v: ph only adds 44100 and subtracts 113456540, both multiples of 4, so its low bits stay 0
+drive_sounds.v ph[1]
