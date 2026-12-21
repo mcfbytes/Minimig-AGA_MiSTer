@@ -113,7 +113,13 @@ assign SDRAM_BA = sa[1:0];
 assign {SDRAM_DQMH, SDRAM_DQML} = sa[3:2];
 assign SDRAM_CKE = 1'b1;
 assign SDRAM_DQ = dq_oe ? dq_o : 16'hZZZZ;
+`ifdef MINIMIG_DE25_S0
+reg sdclk = 0;
+always @(posedge clk_114) sdclk <= ~sdclk;
+assign SDRAM_CLK = sdclk;
+`else
 de25_sdram_clk sdramclk(.clk(clk_sdr), .SDRAM_CLK(SDRAM_CLK));
+`endif
 
 // DDRAM2 on the selected clk_114, as the split will have it: a read every 64 cycles, data folded into a LED
 `ifdef MISTER_DE25_DDRAM2

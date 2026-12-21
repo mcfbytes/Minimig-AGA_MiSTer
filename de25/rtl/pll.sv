@@ -48,15 +48,27 @@ reg [3:0] por = 4'hF;
 always @(posedge clk_fab) if (por != 4'd0) por <= por - 4'd1;
 
 wire p0, p1, p2, n0, n1, n2, lk_pal_a, lk_ntsc_a;
+`ifdef MINIMIG_DE25_S0
+// S0 (de25/SPEC.md 3.2): two outputs per PLL, SDRAM_CLK is a fabric register on the selected clk_114
+de25_pll_core pll_core(.refclk(refclk), .rst(rst | (por != 4'd0)), .permit_cal(permit_cal),
+	.outclk_0(p0), .outclk_1(p1), .locked(lk_pal_a));
+de25_pll_vid  pll_vid (.refclk(refclk_ntsc), .rst(rst_ntsc), .outclk_0(n0), .outclk_1(n1), .locked(lk_ntsc_a));
+assign {p2, n2} = 2'b00;
+`else
 de25_pll_core pll_core(.refclk(refclk), .rst(rst | (por != 4'd0)), .permit_cal(permit_cal),
 	.outclk_0(p0), .outclk_1(p1), .outclk_2(p2), .locked(lk_pal_a));
 de25_pll_vid  pll_vid (.refclk(refclk_ntsc), .rst(rst_ntsc), .outclk_0(n0), .outclk_1(n1), .outclk_2(n2),
 	.locked(lk_ntsc_a));
+`endif
 
 reg sel = 1'b0, ena = 1'b0;
 mm_clkmux mux_114(.inclk0x(p0), .inclk1x(n0), .clkselect(sel), .ena(ena), .outclk(outclk_0));
 mm_clkmux mux_sys(.inclk0x(p1), .inclk1x(n1), .clkselect(sel), .ena(ena), .outclk(outclk_1));
+`ifdef MINIMIG_DE25_S0
+assign outclk_2 = 1'b0;
+`else
 mm_clkmux mux_sdr(.inclk0x(p2), .inclk1x(n2), .clkselect(sel), .ena(ena), .outclk(outclk_2));
+`endif
 
 // a slow toggle in each output domain, seen on clk_fab: stopped after 64 quiet cycles, running on a change
 reg [3:0] t0 = 4'd0, t1 = 4'd0, t2 = 4'd0;
@@ -82,8 +94,13 @@ always @(posedge clk_fab) begin
 	s_idle <= {s_idle[0], ddr_idle};
 	s_want <= {s_want[1:0], ntsc};
 end
+`ifdef MINIMIG_DE25_S0
+wire stopped = &q0 & &q1;
+wire running = ~|q0[5:4] & ~|q1[5:4];
+`else
 wire stopped = &q0 & &q1 & &q2;
 wire running = ~|q0[5:4] & ~|q1[5:4] & ~|q2[5:4];
+`endif
 
 assign locked = sel ? s_ntsc[1] : s_pal[1];
 

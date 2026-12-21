@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // rtl/bram.vhd's dpram as inferred M20K (de25/SPEC.md 7 #4): one clock, both ports registered, same-port new data.
-// The DE25 build lists this file instead of bram.vhd; spram, dpram_dif and dpram_difclk have no user in the core.
+// Unconnected ports take bram.vhd's defaults through tri0/tri1 (SystemVerilog 2005 has no port defaults).
 
 module dpram #(
 	parameter addr_width    = 8,
@@ -11,18 +11,18 @@ module dpram #(
 	input                       clock,
 
 	input      [addr_width-1:0] address_a,
-	input      [data_width-1:0] data_a = '0,
-	input                       enable_a = 1'b1,
-	input                       wren_a = 1'b0,
+	input tri0 [data_width-1:0] data_a,
+	input tri1                  enable_a,
+	input tri0                  wren_a,
 	output     [data_width-1:0] q_a,
-	input                       cs_a = 1'b1,
+	input tri1                  cs_a,
 
-	input      [addr_width-1:0] address_b = '0,
-	input      [data_width-1:0] data_b = '0,
-	input                       enable_b = 1'b1,
-	input                       wren_b = 1'b0,
+	input tri0 [addr_width-1:0] address_b,
+	input tri0 [data_width-1:0] data_b,
+	input tri1                  enable_b,
+	input tri0                  wren_b,
 	output     [data_width-1:0] q_b,
-	input                       cs_b = 1'b1
+	input tri1                  cs_b
 );
 
 (* ramstyle = "M20K, no_rw_check" *) reg [data_width-1:0] mem [0:(1<<addr_width)-1];
