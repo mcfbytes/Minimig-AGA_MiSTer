@@ -20,7 +20,16 @@ place of the core's file list, and the two phases written into `de25/core_up` an
   board check for risk B6 (ROUTEA-NOTES).
 - `mm_sdt_core` (the engine) drives `ram1` slot by slot on `clk_114`, as the chipset and CPU do.
 
-The tester never touches the SDRAM's pin registers. They stay packed in the I/O cells, as in the core.
+The pin registers differ from the core's in one way. The DQ input registers and the address, command and DQM output
+registers are packed into the I/O cells, as in the core. The DQ output and output-enable registers are not:
+`mktree.sh` drops `FAST_OUTPUT_REGISTER` and `FAST_OUTPUT_ENABLE_REGISTER` on `SDRAM_DQ` from the tree's
+`de25_pins.tcl`. With them, Quartus 26.3 stopped twice in the Fitter with an Internal Error (`u2b2_re_network_tracer.cpp`
+line 196, in the HVIO wrapper's DDIO port mapping, after register packing), even though the controller synthesised to
+the same registers as in the core. This is the same Internal Error the framework's SDRAM probe hit, and the same
+workaround. So the tester measures the core's read capture and command timing, but it launches write data from fabric
+registers. Write data therefore reaches the chip later than in the core: the tester has less write setup margin and
+more write hold margin. The tester's STA DQ paths are in de25/NOTES.md. The SDC has the core's c1 multicycle into
+`ram1` (`mm_sdt.sdc`).
 
 ## The test
 
