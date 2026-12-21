@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# tb/de25/minimig_de10_same.sh's Rule B allowlist (the format of tb/de25/de10_same.allow): file|macros|id|commit|signoff|reason
+# No entry: the core's own files give the base's DE10 token stream under every macro set.
