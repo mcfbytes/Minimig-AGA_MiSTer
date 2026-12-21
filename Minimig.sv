@@ -202,6 +202,10 @@ wire         cdda_flush;
 wire        lw_ev;
 wire [10:0] lw_ev_d;
 wire        lw_ev_ack;
+wire [15:0] lw_ide;     // MISTER_DE25: the 0x63 answer, {DiskRequest, Ide}'s mirror (de25/BUILD3.md)
+wire        fdd_lw_we;
+wire [15:0] fdd_lw_std;
+wire [47:0] fdd_lw_rd;
 `endif
 hps_ext hps_ext(.*, .ide_req(ide_fast ? ide_f_req : ide_c_req),  .ide_din(ide_fast ? ide_f_readdata : ide_c_readdata));
 
@@ -1331,6 +1335,9 @@ minimig minimig
 	.feed_din     (feed_din         ),
 	.feed_wait    (feed_wait        ),
 	.feed_hlt     (feed_hlt         ),
+	.fdd_lw_we    (fdd_lw_we        ),
+	.fdd_lw_std   (fdd_lw_std       ),
+	.fdd_lw_rd    (fdd_lw_rd        ),
 `else
 	._cpu_reset   (cpu_rst          ), // M68K reset
 `endif
@@ -2112,14 +2119,21 @@ minimig_stage stage
 	.dclk(clk_114), .d_addr(stg_addr), .d_read(stg_read), .d_rdata(stg_rdata), .d_valid(stg_valid),
 	.d_wait(stg_wait)
 );
-// role 0 {StageDoorbell} write, 1 {StageDone}, 2 {StageBase}, 3 {StageSize}
-assign LW_WORDS_ROLE = {32'h0000_0007, 32'h0000_0006, 32'h0000_0005, 32'h0100_0004};
-assign LW_WORDS_RD   = {32'h0030_0000, 32'h27C0_0000, stg_done, 32'd0};
+// roles 0-3 {StageDoorbell} write, {StageDone}, {StageBase}, {StageSize}; 4-7 {DiskRequest, DiskFifo, DiskStanding
+// (write), AmigaFloppy}, {DiskRequest, Ide} (de25/BUILD3.md 2)
+assign LW_WORDS_ROLE = {32'h0004_0001, 32'h0103_0003, 32'h0003_0002, 32'h0003_0001,
+                        32'h0000_0007, 32'h0000_0006, 32'h0000_0005, 32'h0100_0004};
+assign LW_WORDS_RD   = {16'd0, lw_ide, 32'd0, 16'd0, fdd_lw_rd[47:32], fdd_lw_rd[31:0],
+                        32'h0030_0000, 32'h27C0_0000, stg_done, 32'd0};
+assign fdd_lw_we     = LW_WORDS_WE && LW_WORDS_WI == 4'd6;
+assign fdd_lw_std    = LW_WORDS_WD[15:0];
 assign a2065_mem_readdata      = 64'd0;
 assign a2065_mem_readdatavalid = 1'b0;
 assign a2065_mem_waitrequest   = 1'b1;
 `else
 assign {feed_own, feed_ena, feed_strobe, feed_din} = 11'd0;
+assign fdd_lw_we  = 1'b0;
+assign fdd_lw_std = 16'd0;
 `endif
 `ifdef MISTER_LW_KBM
 minimig_lw_kbm lw_kbm

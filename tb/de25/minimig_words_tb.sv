@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The WORDS block in lw_sys_window (tb/de25/minimig_words.sh): the directory entry, the role table, mirrored reads
-// with no side effect, write roles' stores to clk_sys, the gate; PAD K9's code set beside it.
+// with no side effect, write roles' stores to clk_sys, the gate; PAD K9's code set beside it. With B3 the table and
+// read words are Minimig.sv's own (roles.vh, cut from it by the script), checked against BUILD3.md 2 and Main's rules.
 `timescale 1ns/1ps
 module minimig_words_tb;
 parameter integer N = 4;
@@ -20,11 +21,31 @@ assign bus[381:377] = 5'd0;
 wire        we;
 wire  [3:0] wi;
 wire [31:0] wd;
+`ifdef B3
+// Minimig.sv's role table, read words and DiskStanding strobe, on the window's nets
+wire [32*N-1:0] LW_WORDS_ROLE, LW_WORDS_RD;
+wire        LW_WORDS_WE = we;
+wire  [3:0] LW_WORDS_WI = wi;
+wire [31:0] LW_WORDS_WD = wd;
+reg  [15:0] lw_ide = 16'h0000;
+reg  [47:0] fdd_lw_rd = 48'd0;
+reg  [31:0] stg_done = 32'd0;
+wire        fdd_lw_we;
+wire [15:0] fdd_lw_std;
+`include "roles.vh"
+wire [32*N-1:0] role = LW_WORDS_ROLE, rd = LW_WORDS_RD;
+task automatic set_done(input [31:0] v); begin stg_done = v; end endtask
+`else
 reg  [32*N-1:0] role, rd;
 initial begin
 	role = {32'h0000_0007, 32'h0000_0006, 32'h0000_0005, 32'h0100_0004};
 	rd   = {32'h0030_0000, 32'h27C0_0000, 32'h0000_0000, 32'hFFFF_FFFF};   // a write role's value is never shown
 end
+task automatic set_done(input [31:0] v); begin rd[63:32] = v; end endtask
+`endif
+// the frozen table (BUILD3.md 2): build 2's four roles, then build 3's
+localparam [32*8-1:0] FROZEN = {32'h0004_0001, 32'h0103_0003, 32'h0003_0002, 32'h0003_0001,
+                                32'h0000_0007, 32'h0000_0006, 32'h0000_0005, 32'h0100_0004};
 
 lw_sys_window #(.PAD_EN(1), .WORDS_N(N)) win
 (
@@ -65,6 +86,52 @@ always @(posedge clk_sys) if (we === 1'b1) begin
 end
 
 localparam [20:0] W = 21'h40000, DIR = W, E0 = W + 21'h40, WB = W + 21'h01000;
+
+// Main's refusal rules (BUILD3.md 1): the count fits the block; each offset 4-aligned, past the table, inside the
+// block; no {use, protocol} named twice; reserved bits 0
+task automatic main_rules; reg [31:0] c, d, o, dj; integer a, b; begin
+	rd32(WB, c); checks = checks + 1;
+	if (c > 31 || 4 + 8 * c > 32'h100) fail($sformatf("Main refuses: count %0d", c));
+	for (a = 0; a < c && a < 31; a = a + 1) begin
+		rd32(WB + 4 + 8 * a, d); rd32(WB + 8 + 8 * a, o); checks = checks + 1;
+		if (o[1:0] != 2'd0 || o < 4 + 8 * c || o >= 32'h100 || d[31:25] != 7'd0)
+			fail($sformatf("Main refuses role %0d: descriptor %h offset %h", a, d, o));
+		for (b = 0; b < a; b = b + 1) begin
+			rd32(WB + 4 + 8 * b, dj);
+			if (dj[23:0] == d[23:0]) fail($sformatf("Main refuses: roles %0d and %0d are both %h", b, a, d[23:0]));
+		end
+	end
+end endtask
+`ifdef B3
+// build 3's words: each role reads its own source, DiskStanding reads 0 and its store is the floppy's strobe
+task automatic b3_words; integer q, p0; begin
+	@(negedge clk_sys); lw_ide = 16'hA5C3; fdd_lw_rd = {16'h8123, 32'h4489_D90A};
+	repeat (80) @(posedge clk);
+	chk(WB + 21'h90, 32'h4489_D90A, "DiskRequest AmigaFloppy");
+	chk(WB + 21'h94, 32'h0000_8123, "DiskFifo AmigaFloppy");
+	chk(WB + 21'h98, 32'h0000_0000, "DiskStanding (a write role) reads 0");
+	chk(WB + 21'h9C, 32'h0000_A5C3, "DiskRequest Ide");
+	chk(WB + 21'h88, 32'h27C0_0000, "StageBase beside the disk roles");
+	chk(WB + 21'h8C, 32'h0030_0000, "StageSize beside the disk roles");
+	chk(WB + 21'hA0, 32'd0, "past the roles");
+	p0 = nst;
+	st32(WB + 21'h98, 32'hFFFF_1003, 4'hF);
+	repeat (40) @(posedge clk);
+	checks = checks + 1;
+	if (nst != p0 + 1 || last_std !== 16'h1003) fail($sformatf("DiskStanding: %0d strobes, word %h", nst - p0, last_std));
+	st32(WB + 21'h80, 32'h0000_0042, 4'hF);
+	st32(WB + 21'h94, 32'h0000_1001, 4'hF);
+	repeat (40) @(posedge clk);
+	checks = checks + 1;
+	if (nst != p0 + 1) fail("a store to another role strobed DiskStanding");
+	for (q = 0; q < 3; q = q + 1) begin st32(WB + 21'h98, 32'h1000 + q, 4'hF); repeat (40) @(posedge clk); end
+	checks = checks + 1;
+	if (nst != p0 + 4 || last_std !== 16'h1002) fail($sformatf("DiskStanding: one strobe a store (%0d)", nst - p0));
+end endtask
+integer nst = 0;
+reg [15:0] last_std;
+always @(posedge clk_sys) if (fdd_lw_we === 1'b1) begin nst = nst + 1; last_std = fdd_lw_std; end
+`endif
 integer i, k, base;
 real t0, lat, lat_max = 0.0;
 reg [31:0] v;
@@ -80,10 +147,11 @@ initial begin
 	chk(E0 + 21'h80 + 21'h14, 32'd0, "WORDS LINE");
 	chk(E0 + 21'h80 + 21'h24, 32'd0, "WORDS PAD K9 neighbour");
 	chk(E0 + 21'h24 + 21'h20, 32'h0000_0002, "PAD K9 (code set 1 in bits 2:1)");
-	// the role table
+	// the role table: Main's refusal rules on what it reads, then the frozen descriptors
+	main_rules;
 	chk(WB, N, "count");
 	for (i = 0; i < N; i = i + 1) begin
-		chk(WB + 4 + 8 * i, role[32 * i +: 32], $sformatf("descriptor %0d", i));
+		chk(WB + 4 + 8 * i, FROZEN[32 * i +: 32], $sformatf("descriptor %0d", i));
 		chk(WB + 8 + 8 * i, 32'h80 + 4 * i, $sformatf("offset %0d", i));
 	end
 	chk(WB + 4 + 8 * N, 32'd0, "past the table");
@@ -94,11 +162,11 @@ initial begin
 	chk(WB + 21'h84, 32'h0000_0000, "DONE");
 	chk(WB + 21'h88, 32'h27C0_0000, "StageBase");
 	chk(WB + 21'h8C, 32'h0030_0000, "StageSize");
-	chk(WB + 21'h90, 32'd0, "past the roles");
+	chk(WB + 21'h80 + 4 * N, 32'd0, "past the roles");
 	chk(W + 21'h01100, 32'hDEADBEEF, "outside the block");
 	// DONE changes on clk_sys: the mirror follows within a sweep, and reads cause no store
 	for (k = 0; k < 20; k = k + 1) begin
-		@(negedge clk_sys); rd[63:32] = {k[23:0], 8'h01};
+		@(negedge clk_sys); set_done({k[23:0], 8'h01});
 		base = nwe; t0 = $realtime;
 		rd32(WB + 21'h84, v);
 		while (v !== {k[23:0], 8'h01} && $realtime - t0 < 5000.0) rd32(WB + 21'h84, v);
@@ -135,7 +203,10 @@ initial begin
 	checks = checks + 1;
 	if (nwe < 2 || log_d[nwe - 1] !== 32'h107) fail($sformatf("burst: %0d pulses, last %h", nwe, log_d[nwe - 1]));
 	for (i = 1; i < nwe && i < 64; i = i + 1) if (i > 1 && log_d[i] <= log_d[i - 1]) fail("burst stores out of order");
-	$display("minimig_words: %0d checks, %0d store pulses, mirror latency max %0.0f ns", checks, nwe, lat_max);
+`ifdef B3
+	b3_words;
+`endif
+	$display("minimig_words: %0d roles, %0d checks, %0d store pulses, mirror latency max %0.0f ns", N, checks, nwe, lat_max);
 	if (errors == 0) $display("PASS minimig_words"); else $display("FAILED minimig_words: %0d errors", errors);
 	$finish;
 end

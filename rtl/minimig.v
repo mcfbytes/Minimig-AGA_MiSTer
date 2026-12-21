@@ -172,6 +172,10 @@ module minimig
 	input   [7:0] feed_din,
 	output        feed_wait,
 	output        feed_hlt,
+	// MISTER_DE25: the floppy's WORDS roles (de25/BUILD3.md): DiskStanding's store, {DiskFifo, DiskRequest}
+	input         fdd_lw_we,
+	input  [15:0] fdd_lw_std,
+	output [47:0] fdd_lw_rd,
 `endif
 	input  [31:0] nmi_addr,    // m68k NMI address
 	output 	     ovr,         // NMI address decoding override
@@ -464,13 +468,14 @@ wire [15:0] IO_DOUT_PAULA;
 
 assign      IO_DOUT = IO_DOUT_PAULA;
 `ifdef MISTER_DE25
-// MISTER_DE25: while the copier owns userio, the link sees no userio wait (de25/BUILD2.md)
-wire        uio_ena, uio_strobe, uio_lwait;
+// MISTER_DE25: while the copier owns userio, the link sees no userio wait (de25/BUILD2.md); a ring-1 track word
+// waits on paula's floppy (BUILD3.md)
+wire        uio_ena, uio_strobe, uio_lwait, fdd_lw_wait;
 wire [15:0] uio_din;
 minimig_uio_feed uio_feed(.own(feed_own), .f_ena(feed_ena), .f_strobe(feed_strobe), .f_din(feed_din),
 	.f_wait(feed_wait), .l_ena(IO_UIO), .l_strobe(IO_STROBE), .l_din(IO_DIN), .l_wait(uio_lwait), .u_ena(uio_ena),
 	.u_strobe(uio_strobe), .u_din(uio_din), .u_wait(IO_WAIT_OSD));
-assign      IO_WAIT = IO_WAIT_PAULA | uio_lwait;
+assign      IO_WAIT = IO_WAIT_PAULA | uio_lwait | fdd_lw_wait;
 `else
 assign      IO_WAIT = IO_WAIT_PAULA | IO_WAIT_OSD;
 `endif
@@ -677,6 +682,13 @@ paula PAULA1
 	.enable_mister_floppy(user_port_mode),	
 	.mister_floppy_status(mister_floppy_status),
 	.drive_snd(drive_snd),
+`ifdef MISTER_DE25
+	.IO_UIO(IO_UIO),
+	.fdd_lw_wait(fdd_lw_wait),
+	.fdd_lw_we(fdd_lw_we),
+	.fdd_lw_std(fdd_lw_std),
+	.fdd_lw_rd(fdd_lw_rd),
+`endif
 
 	.USER_IN(USER_IN),
 	.USER_OUT(USER_OUT)
