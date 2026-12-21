@@ -1,12 +1,47 @@
+`ifndef SYS_LW_CAPS
+// CONF_STR field-1 token for the LW window sys_top builds with MISTER_LW, with its trailing comma, then a
+// concatenation comma: write `"NAME;", `SYS_LW_CAPS "rest of field 1;"`. Without MISTER_LW it expands to nothing,
+// so CONF_STR is the stock string byte for byte. The token is the same whatever blocks are built: the window's
+// directory lists the blocks and declares their lines.
+`ifdef MISTER_LW
+`define SYS_LW_CAPS "AXI:40000:80000:LW,",
+`else
+`define SYS_LW_CAPS
+`endif
+`endif
+
 //Master input clock
 input         CLK_50M,
+
+`ifdef MISTER_DE25
+// BF23 running from user mode (CLK_50M starts at the release) and the reset of an IOPLL that takes it.
+// An IOPLL at an HVIO site takes this pair, its outputs gated until CLK_50M runs (de25/CLAUDE.md).
+input         PLL_REFCLK,
+input         PLL_REFRST,
+`ifdef MISTER_DE25_CASC
+// A core pll referenced from pll_pix (de25/core_casc): refused on route A, sys_top_de25 stops elaboration (a core
+// clock may not follow V16's trims); a cascaded core clock comes from pll_up on BF23 (MISTER_DE25_UP, de25/core_up).
+input         PLL_CASCCLK,
+input         PLL_CASCLOCKED,
+`endif
+`ifdef MISTER_DE25_UP
+// A core whose pll is cascaded from the framework's pll_up on BF23 (de25/core_up): its reference, and pll_up's
+// locked for the core IOPLL's permit_cal. Both PLLs sit at IO96B sites (docs/DE25_PLL.md, "A closer core clock").
+input         PLL_UPCLK,
+input         PLL_UPLOCKED,
+`endif
+`endif
 
 //Async reset from top-level module.
 //Can be used as initial reset.
 input         RESET,
 
 //Must be passed to hps_io module
+`ifdef MISTER_LW
+inout [383:0] HPS_BUS,
+`else
 inout  [45:0] HPS_BUS,
+`endif
 
 //Base video clock. Usually equals to CLK_SYS.
 output        CLK_VIDEO,
@@ -113,6 +148,23 @@ output        DDRAM_RD,
 output [63:0] DDRAM_DIN,
 output  [7:0] DDRAM_BE,
 output        DDRAM_WE,
+
+`ifdef MISTER_DE25
+`ifdef MISTER_DE25_DDRAM2
+//DE25: a second port of DDRAM's shape on the board's fabric-side LPDDR4 (1 GiB), which the core has to itself.
+//DDRAM2_ADDR counts 8-byte words from that memory's start. BUSY is high until the memory has calibrated.
+output        DDRAM2_CLK,
+input         DDRAM2_BUSY,
+output  [7:0] DDRAM2_BURSTCNT,
+output [28:0] DDRAM2_ADDR,
+input  [63:0] DDRAM2_DOUT,
+input         DDRAM2_DOUT_READY,
+output        DDRAM2_RD,
+output [63:0] DDRAM2_DIN,
+output  [7:0] DDRAM2_BE,
+output        DDRAM2_WE,
+`endif
+`endif
 
 //SDRAM interface with lower latency
 output        SDRAM_CLK,
