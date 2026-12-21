@@ -229,14 +229,14 @@ reg  [15:0] cpu_dout;
 `endif
 wire        zram_sel   = |ramaddr[28:26];
 wire  [1:0] ramdat_sel = {ramsel_i & zram_sel, ramsel_i & (~zram_sel | sel_rtg)};
-wire [15:0] cpu_din_o  = fastchip_selack ? fastchip_dout :
-                         cdtv_selack ? cdtv_din :
 `ifdef MISTER_DE25
 // MISTER_DE25: declared before its first use (Quartus Prime Pro, de25/SPEC.md 7 #1)
 reg  [15:0] chip_data;
 reg [3:0] autocfg_data;
 wire sel_autoconfig;
 `endif
+wire [15:0] cpu_din_o  = fastchip_selack ? fastchip_dout :
+                         cdtv_selack ? cdtv_din :
                          {sel_autoconfig ? autocfg_data : chip_data[15:12], chip_data[11:0]};
 wire [15:0] cpu_din    = (ramdat_sel == 1) ? ramdout :
                          (ramdat_sel == 2) ? ramdout2 :

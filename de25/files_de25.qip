@@ -99,5 +99,13 @@ set_global_assignment -name VERILOG_FILE rtl/cpu_cycles.v
 set_global_assignment -name VERILOG_FILE rtl/cdda.v
 set_global_assignment -name VERILOG_FILE rtl/drive_sounds.v
 set_global_assignment -name VERILOG_FILE hps_ext.v
+# the shared sys/ files Minimig.sv uses that de25/de25.qip does not list (as SNES lists them)
+set_global_assignment -name SYSTEMVERILOG_FILE sys/video_freak.sv
+set_global_assignment -name SYSTEMVERILOG_FILE sys/video_mixer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE sys/video_freezer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE sys/gamma_corr.sv
+set_global_assignment -name VERILOG_FILE sys/scandoubler.v
+set_global_assignment -name SYSTEMVERILOG_FILE sys/hq2x.sv
+set_global_assignment -name SYSTEMVERILOG_FILE sys/mt32pi.sv
 set_global_assignment -name SYSTEMVERILOG_FILE Minimig.sv
 set_global_assignment -name SDC_FILE Minimig_DE25.sdc
