@@ -150,15 +150,23 @@ first, but this is a residual risk for board run B6.
   `ddr_idle` is registered: quiesced, nothing requested, the state machine idle, the hold empty, and pin-level
   counters of owed read words and open write bursts at zero on both ports. `ram_rd`/`ram_we` get a power-up value
   under `MISTER_DE25`, so the counters start from a defined bus.
+- Window edges: `de25_ddram_split` routes a burst by its first beat, and a CPU cache miss reads two words, (cpu,
+  cpu+1) or, on a descending stream, (cpu-1, cpu). At an edge the second word would come from the wrong port and
+  sit in the stream buffer with the wrong data. The full bench found this (seed 5: a descending miss at the window's
+  first word read the word below and the first word from DDRAM2). Under `MISTER_DE25_DDRAM2` a miss whose pair
+  would straddle `MM_DDR_WIN_LO` or the window's end reads one beat, ascending, like a `ramshared` read without the
+  swap. Every other read is unchanged. The edge flags are registered from `cpuAddr`, as upstream's `cpu_below_sb` is.
 
 Bench: `tb/de25/minimig_split.sh`. It runs the real `ddram_ctrl` (DE25 + DDRAM2), `de25_ddram_split`, the arbiter and
 the window modules, with Avalon models (random waitrequest, latency, a 28.5 us scaler hold on DDRAM). Runs: the
 build's map, and a map with WBASE moved to 0x0300_0000. CPU traffic covers the window, fast RAM, fast RAM high and
 the word just below the window; A2065-port traffic, region-switch quiesces, and a `reset_d` pulse on every third.
-Checks: DDRAM2 never sees a window address; DDRAM sees only [WBASE, +WORDS); every CPU and A2065 read returns what
-was written; once `ddr_idle`, nothing is owed and no command until `quiesce` falls; FB_BASE and the word form at and
-around the window's edges. Planted faults caught: no offset, no m0 quiesce, no A2065 quiesce, `ddr_idle` ignoring
-owed words.
+CPU regions are 256 words on each side of both window edges, plus fast RAM low and high. Checks: DDRAM2 never sees
+a window address and no burst crosses an edge; every DDRAM burst lies inside [WBASE, +WORDS); every CPU and A2065
+read returns what was written; once `ddr_idle`, nothing is owed and no command until `quiesce` falls; FB_BASE and
+the word form at and around the window's edges. Runs map (seeds 1 and 5) and moved: PASS, about 60000 CPU ops and
+24000 read checks each. Planted faults caught: no offset, no m0 quiesce, no A2065 quiesce, `ddr_idle` ignoring
+owed words, edge bursts allowed.
 
 ## MR3 (calibration): `released`, the link, the Kickstart upload
 

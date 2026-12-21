@@ -635,7 +635,21 @@ wire       rd_sel0 = st0 & ~dw_sel & ~dr_sel & rd_1st;
 wire       wq_sel  = st0 & ~dw_sel & ~dr_sel & ~rd_sel0 & ~next_sel & (wq_n != 0);
 wire       rd_sel  = rd_sel0;
 assign     wq_pop  = wq_sel & ~ram_busy;
+`ifdef MISTER_DE25
+// a 2-beat miss read never straddles a window edge (the split routes a burst by its first beat): one beat there
+reg         x_up = 1'b0, x_dn = 1'b0;
+`ifdef MISTER_DE25_DDRAM2
+localparam [28:0] XLO = `MM_DDR_WIN_LO, XHI = `MM_DDR_WIN_LO + `MM_DDR_WIN_WORDS;
+always @(posedge sysclk) begin
+	x_up <= ({3'b001, cpuAddr[28:3]} == XLO - 1'd1) || ({3'b001, cpuAddr[28:3]} == XHI - 1'd1);
+	x_dn <= ({3'b001, cpuAddr[28:3]} == XLO) || ({3'b001, cpuAddr[28:3]} == XHI);
+end
+`endif
+wire        dn_go   = ~ramshared && cpu_below_sb && ~x_dn;
+wire [28:3] ra_cpu  = dn_go ? cpu_dn : cpuAddr[28:3];
+`else
 wire [28:3] ra_cpu  = (~ramshared && cpu_below_sb) ? cpu_dn : cpuAddr[28:3];
+`endif
 wire [28:3] ra_next = wq_sel ? wh_a[28:3] : dw_sel ? dmaWriteAddr[28:3] : dr_sel ? dmaReadAddr[28:3] :
                       (rd_sel & ~sb_hit) ? ra_cpu : nx_a;
 
@@ -761,20 +775,33 @@ always @ (posedge sysclk) begin
 						end
 						else if(~sb_wait & ~sc_wait) begin
 							e_miss    = 1;
+`ifdef MISTER_DE25
+							e_rs_a    = dn_go ? cpu_dn : cpu_up;
+`else
 							e_rs_a    = (~ramshared && cpu_below_sb) ? cpu_dn : cpu_up;
+`endif
 							strm_on  <= 0;
 							if(~ram_busy) begin
 								ram_be   <= 8'hFF;
 								e_reset   = 1;
+`ifdef MISTER_DE25
+								if(dn_go) begin
+`else
 								if(~ramshared && cpu_below_sb) begin
+`endif
 									ram_bcnt <= 8'd2;
 									dn_first <= 1;
 									e_rs_w    = 1;
 									sb_up    <= 0;
 								end
 								else begin
+`ifdef MISTER_DE25
+									ram_bcnt <= (ramshared | x_up) ? 8'd1 : 8'd2;
+									e_rs_w    = ~ramshared & ~x_up;
+`else
 									ram_bcnt <= ramshared ? 8'd1 : 8'd2;
 									e_rs_w    = ~ramshared;
+`endif
 									sb_up    <= 1;
 								end
 								sb_last  <= cpuAddr[28:3];
@@ -852,7 +879,11 @@ always @ (posedge sysclk) begin
 		sb_v <= n0_v; sb_wait <= n0_w; sb_kill <= n0_k; sb_a <= n0_a; sb_d <= n0_d;
 		sc_v <= n1_v; sc_wait <= n1_w; sc_kill <= n1_k; sc_a <= n1_a; sc_d <= n1_d;
 		if(e_issue) nx_a <= nx_a1;
+`ifdef MISTER_DE25
+		else if(e_reset) nx_a <= dn_go ? cpu_dn2 : cpu_up2;
+`else
 		else if(e_reset) nx_a <= (~ramshared && cpu_below_sb) ? cpu_dn2 : cpu_up2;
+`endif
 		nx_a1 <= e_issue ? nx_a1_nx : nx_a_nx;
 	end
 end

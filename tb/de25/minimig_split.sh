@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# rtl/ddram_ctrl.v with MISTER_DE25_DDRAM2: the window on DDRAM at WBASE, fast RAM on DDRAM2, region-switch quiesces,
-# the FB_BASE translation (minimig_split_tb.sv); the build's map, then one with WBASE moved; then planted faults.
+# rtl/ddram_ctrl.v with MISTER_DE25_DDRAM2: the window on DDRAM at WBASE, fast RAM on DDRAM2, both sides of each window
+# edge, quiesces, FB_BASE (minimig_split_tb.sv); the build's map, then one with WBASE moved; then planted faults.
 # usage: tb/de25/minimig_split.sh [quick]   env: DE25_TB_OUT, DE25_TB_IMAGE (default de25-tb-iv:local)
 set -eu
 cd "$(dirname "$0")/../.."
@@ -38,5 +38,6 @@ no_offset|s/minimig_ddr_win_w win(.core_word(hs_ddr_addr), .ddr_word(DDRAM_ADDR)
 no_quiesce_m0|s/wire       st0     = (state == 3'd0) \& ~quiesce_s\[1\];/wire       st0     = (state == 3'd0);/
 no_quiesce_m2|s/wire        q2_block = quiesce_s\[1\] \& ~|m2_wleft;/wire        q2_block = 1'b0;/
 idle_ignores_owed|s/~|owe_a \& ~|owe_b \& ~|wl_a \& ~|wl_b;/1'b1;/
+edge_burst|s/^\tx_up <= .*/\tx_up <= 1'b0;/; s/^\tx_dn <= .*/\tx_dn <= 1'b0;/
 F
 [ $fail = 0 ] && echo "PASSED: minimig_split, $n planted faults caught" || { echo "FAILED: minimig_split"; exit 1; }

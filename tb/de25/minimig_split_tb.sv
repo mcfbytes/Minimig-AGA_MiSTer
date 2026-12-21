@@ -65,6 +65,8 @@ always @(posedge clk) begin
 	if ((b_rd | b_we) & ~b_busy) begin
 		b_cmds = b_cmds + 1;
 		if (b_addr >= WLO && b_addr < WHI) fail($sformatf("window address %h on DDRAM2", b_addr));
+		if ((b_addr < WLO && b_addr + b_bc > WLO) || (b_addr < WHI && b_addr + b_bc > WHI))
+			fail($sformatf("DDRAM2 burst %h x%0d crosses a window edge", b_addr, b_bc));
 	end
 	if ((a_rd | a_we) & ~a_busy) a_cmds = a_cmds + 1;
 end
@@ -91,17 +93,21 @@ initial begin
 	for (i = 0; i < 131072; i = i + 1) sv[i] = 0;
 	for (i = 0; i < 8192; i = i + 1) sv2[i] = 0;
 end
-// region r: 0 window (DDR word WLO + k), 1 fast (0x0500_0000 + k), 2 fast high (0x07F0_4000 + k), 3 just below the
-// window (0x04DF_C000 + k: fast-RAM side of the boundary on DDRAM2)
-function [28:1] caddr(input [1:0] r, input [13:0] k, input [1:0] sub);
+// 256 words per region, every window edge from both sides: 0 window bottom, 1 fast, 2 fast high, 3 below the
+// window, 4 window top, 5 above the window
+function [28:1] caddr(input [2:0] r, input [7:0] k, input [1:0] sub);
 	reg [28:0] w;
 	begin
-		w = (r == 0) ? WLO + k : (r == 1) ? 29'h0500_0000 + k : (r == 2) ? 29'h07F0_4000 + k : WLO - 29'h4000 + k;
+		case (r)
+			0: w = WLO + k;  1: w = 29'h0500_1000 + k;  2: w = 29'h07F0_4000 + k;
+			3: w = WLO - 29'd256 + k;  4: w = WHI - 29'd256 + k;  default: w = WHI + k;
+		endcase
 		caddr = {w[25:0], sub};
 	end
 endfunction
 integer cpu_ops = 0, checks = 0, m2_ops = 0, m2_checks = 0, wait_cyc = 0, stall_max = 0;
-reg  [16:0] ci;
+reg  [12:0] ci;
+reg  [31:0] rn;
 reg         stop = 0, gap = 0;
 always @(posedge clk) if (reset_n) begin
 	gap <= 0;
@@ -121,8 +127,8 @@ always @(posedge clk) if (reset_n) begin
 		end
 	end else if (!gap && !stop && ($random(seed) & 1)) begin
 		wait_cyc = 0;
-		ci = $random(seed); ci[14:10] = 5'b00000;
-		cpuAddr <= caddr(ci[16:15], {1'b0, ci[14:2]}, ci[1:0]);
+		rn = $random(seed); ci = {3'(rn[31:16] % 6), rn[9:0]};
+		cpuAddr <= caddr(ci[12:10], ci[9:2], ci[1:0]);
 		cpuCS <= 1; cpu_ops = cpu_ops + 1;
 		case ($unsigned($random(seed)) % 4)
 			0, 1: begin cpustate <= 3; cpuWR <= $random(seed); {cpuU, cpuL} <= sv[ci] ? ($random(seed) & 3) % 3 : 2'b00; end

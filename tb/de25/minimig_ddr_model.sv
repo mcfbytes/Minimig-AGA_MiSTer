@@ -48,14 +48,14 @@ always @(posedge clk) begin
 	dout_ready <= 1'b0;
 	if (rd & we) err("read and write together");
 	if (rd & ~busy) begin
-		if (addr < LO || addr >= HI) err($sformatf("read outside [%h, %h): %h", LO, HI, addr));
+		if (addr < LO || addr + bcnt > HI) err($sformatf("read outside [%h, %h): %h x%0d", LO, HI, addr, bcnt));
 		if (bcnt == 0) err("read burst 0");
 		q_a[qt % 64] = addr; q_n[qt % 64] = bcnt; q_t[qt % 64] = cyc + LAT_MIN + ($unsigned($random(seed)) % (LAT_MAX - LAT_MIN + 1));
 		qt = qt + 1; rd_cmds = rd_cmds + 1; owed = owed + bcnt;
 	end
 	if (we & ~busy) begin
 		if (wleft == 0) begin
-			if (addr < LO || addr >= HI) err($sformatf("write outside [%h, %h): %h", LO, HI, addr));
+			if (addr < LO || addr + bcnt > HI) err($sformatf("write outside [%h, %h): %h x%0d", LO, HI, addr, bcnt));
 			wa = addr; wleft = bcnt;
 		end
 		if (be[0]) mem[wa[15:0]][7:0]   = din[7:0];   if (be[1]) mem[wa[15:0]][15:8]  = din[15:8];
