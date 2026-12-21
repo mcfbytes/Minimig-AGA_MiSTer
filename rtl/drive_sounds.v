@@ -1,6 +1,11 @@
 // Drive sounds after drivesounds.vhd by Alastair M. Robinson (MinimigAGA-MiST-TC64)
 
+`ifdef MISTER_DE25
+`include "de25/rtl/minimig_ddr_map.vh"
+module drive_sounds #(parameter [9:0] DS_BASE = `MM_DDR_DS_BASE10)
+`else
 module drive_sounds #(parameter [9:0] DS_BASE = 10'h09E)
+`endif
 (
 	input             clk,
 	input             rst,

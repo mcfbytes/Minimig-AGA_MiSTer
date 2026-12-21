@@ -98,7 +98,12 @@ localparam [5:0]
 	ST_EXECUTE = 6'd43,
 	ST_VALIDATE_RANGE = 6'd44;
 
+`ifdef MISTER_DE25
+`include "de25/rtl/minimig_ddr_map.vh"
+localparam [28:0] RTG_DDR_WORD_BASE = `MM_DDR_RTG_WORD;
+`else
 localparam [28:0] RTG_DDR_WORD_BASE = 29'h04e00000;
+`endif
 localparam [23:0] RTG_DDR_BYTE_SIZE = 24'h800000;
 localparam [7:0] MAX_BURST = 8'd64;
 

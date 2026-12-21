@@ -74,7 +74,12 @@ module a2065_ddr3_mailbox (
     input  wire         avl_waitrequest
 );
 
+`ifdef MISTER_DE25
+`include "de25/rtl/minimig_ddr_map.vh"
+    localparam DDR3_BASE = `MM_DDR_A2065_WORD; // MISTER_DE25: core 0x27F0_0000 (de25/SPEC.md 4.4)
+`else
     localparam DDR3_BASE = 29'h03FE0000;
+`endif
 
     localparam AV_CMD          = 29'h1000;
     /* Register writes are posted into a ring rather than a single slot, and
