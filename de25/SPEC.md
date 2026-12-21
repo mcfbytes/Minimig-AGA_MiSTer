@@ -31,9 +31,9 @@ Minimig builds every Amiga model into one image and selects at run time (READ: n
 | CD32 (Akiko, CDDA) | yes | |
 | CDTV | yes | |
 | RTG (P96 framebuffer, palette modes, hardware blitter) | yes | first `MISTER_FB` core on the DE25 (risk R5) |
-| A2065 Ethernet (DDR mailbox, Main is the NIC) | yes, fabric side | needs Main requirement MR2c to work |
+| A2065 Ethernet (DDR mailbox, Main is the NIC) | yes, fabric side | mailbox moved to core `0x27F0_0000` on the DE25 (4.4); needs MR2c |
 | Toccata sound card | yes | |
-| Drive sounds | yes | samples are loaded by Main into DDR (MR2d) |
+| Drive sounds | yes | samples must be loaded into DDR by a host (MR2d) |
 | Zorro II / Zorro III fast RAM | yes | moved to `DDRAM2` (section 4) |
 | UART / MIDI, MT32-pi, SNAC, MiSTer floppy adapter (user port) | **no** | the DE25 has no user port and no HPS UART (DE25.md, "What a core does not get"); the `CONF_STR` UART field is dropped under `MISTER_DE25`, as SNES did. The logic stays and is inert (inputs tied idle by the shell) unless fit lever L2 removes it |
 | Analog video, `VGA_SCALER` | inert | HDMI only; `VGA_SCALER = FB_EN` (`Minimig.sv:157`) is kept and does nothing |
@@ -226,10 +226,10 @@ is a board measurement; nothing is inherited from NES (208 degrees), PSX (180) o
 | Kickstart / ext ROM / boot ROM | 256 KB-1 MB | CPU reads; Main writes through `userio` `0xF0` -> `host_cs` -> the CPU bridge (`rtl/userio.v:463-545`, `rtl/minimig.v:824-830`) | cycle-exact | SDRAM | **SDRAM** | Main's ROM upload never touches HPS DDR: it rides the link into the core, so the "host-visible ROM stays in DDRAM" rule does not apply |
 | Zorro II fast RAM | up to 8 MB | CPU via `ddram_ctrl`'s cache, Akiko/CDTV DMA | CPU speed; not chipset-coupled | HPS DDR3, the core's own f2sdram port (nobody shares it) | **DDRAM2** | on the DE25 `DDRAM` is shared with the scaler, which has priority: up to tens of us per miss. `DDRAM2` is private, as the DE10 port was |
 | Zorro III fast RAM 0 / 1 | 128 / 256 MB | as Z2 | as Z2 | HPS DDR3 | **DDRAM2** | as Z2 |
-| RTG VRAM and framebuffer | 8 MB | Amiga CPU (P96), RTG blitter, the scaler (`FB_BASE`) | throughput | HPS DDR3 | **DDRAM** | the scaler reads only `DDRAM` (`DDRAM2_FB` garbled under PSX and is not proven); and the Amiga driver hard-codes `FB_BASE EQU $27000000` (`extra/rtg_driver/MiSTer.card.asm:93`), so the address is fixed |
-| `$DD` share page | 8 KiB | Amiga share handler, Main | none | HPS DDR3 | **DDRAM** | Main reads and writes it |
-| Drive sounds | up to 4 MiB | core reads; Main loads `drivesounds.bin` | low rate | HPS DDR3 | **DDRAM** | Main writes it |
-| A2065 mailbox | 64 KiB | A2065, Main (the NIC) | low | HPS DDR3, below the window | **DDRAM** | Main reads and writes it |
+| RTG VRAM and framebuffer | 8 MB | Amiga CPU (P96), RTG blitter, the scaler (`FB_BASE`); never Main | throughput | HPS DDR3 | **DDRAM** | Main does not need it, but the scaler reads only `DDRAM` (`DDRAM2_FB` garbled under PSX and is not proven); and the Amiga driver hard-codes `FB_BASE EQU $27000000` (`extra/rtg_driver/MiSTer.card.asm:93`), so the address is fixed |
+| `$DD` share page | 8 KiB | Amiga share handler, Main | none | HPS DDR3 | **DDRAM** | Main reads and writes it (confirmed, `de25/MAIN-DDR-REGIONS.md`) |
+| Drive sounds | up to 4 MiB | core reads; a loader writes `drivesounds.bin` | low rate | HPS DDR3 | **DDRAM** | a host must write it; Main's input does not list a loader (MR2d) |
+| A2065 mailbox | 64 KiB | A2065, Main (the NIC) | low | HPS DDR3 at `0x1FF0_0000`, below the DE10 window | **DDRAM, new home core `0x27F0_0000`** | Main reads and writes it; Main leaves the card off on the DE25 until the port picks a home (4.4) |
 | CD sector buffers (Akiko 8192x16, CDTV 8192x8), IDE 2x 4096x16, floppy FIFO 2048x16, CPU caches (2x about 92 Kb), NVRAMs, RTG blitter lines (2048x64, 256x32), palettes | about 0.7 Mb | core only (Main fills sector buffers over the link) | one clock | M10K | **M20K** | as on the DE10; nothing to gain by moving them |
 | Savestates | none | | | Minimig has none | | |
 
@@ -242,8 +242,8 @@ would not fit either.
 One `de25_ddram_split` after `ddram_ctrl`, so every master (CPU cache, chip DMA, A2065, drive sounds, RTG blitter,
 already merged by `ddram_ctrl`'s own arbiter) is routed by address:
 
-- Port A (`DDRAM`): word addresses `[0x03FE_0000, 0x0500_0000)` = core bytes `[0x1FF0_0000, 0x2800_0000)`: the
-  A2065 mailbox, RTG VRAM, drive sounds and the share page. Minimig maps nothing else in that span.
+- Port A (`DDRAM`): word addresses `[0x04E0_0000, 0x0500_0000)` = core bytes `[0x2700_0000, 0x2800_0000)`: RTG
+  VRAM, drive sounds, the A2065 mailbox (new home) and the share page. Minimig maps nothing else in that span.
 - Port B (`DDRAM2`): everything else = Z2/Z3 fast RAM, core `0x2800_0000`-`0x3FFF_FFFF`, at the same addresses
   (inside its 1 GiB).
 - Built under `MISTER_DE25_DDRAM2`. Without it, `DDRAM_*` is wired as on the DE10 (the A/B build of decision D4).
@@ -255,38 +255,46 @@ already merged by `ddram_ctrl`'s own arbiter) is routed by address:
 
 ### 4.4 The DDR map, and alignment with Main
 
-Every address is the DE10's: no core address changes. **All HPS DDR addresses below are PROVISIONAL** until
-Main's DE25 map confirms them, and live in one parameter block, `de25/rtl/minimig_ddr_map.vh` (included only under
-`MISTER_DE25`; the DE10 text keeps its literals):
+Main's maintainer supplied Main's DE25 regions (`de25/MAIN-DDR-REGIONS.md`, 2026-12-20): Main's FPGA aperture is
+CPU `0xA000_0000`-`0xBFFF_FFFF` = core `0x2000_0000`-`0x3FFF_FFFF`; Main reads or writes only the share page (and
+the A2065 page if networking ships); Main reserves its HD OSD framebuffer at core `0x2000_0000`-`0x21FF_FFFF` and
+the scaler output at CPU `0x9E00_0000` (24 MiB); Main never touches chip, fast or RTG RAM; the A2065 mailbox is
+unsourced on the DE25 and Main leaves the card off until the port picks a home. **The layout below goes back to
+Main's maintainer for a check before fit 1 (task T05).** Until then every HPS DDR address is **PROVISIONAL**, and
+all of them live in one parameter block, `de25/rtl/minimig_ddr_map.vh` (included only under `MISTER_DE25`; the
+DE10 text keeps its literals):
 
-| Region | Core bytes | CPU (DE25) | Constant now | Parameter |
-|---|---|---|---|---|
-| A2065 mailbox | `0x1FF0_0000`-`0x1FF0_FFFF` | `0x9FF0_0000` | `DDR3_BASE = 29'h03FE0000` (`rtl/A2065/a2065_ddr3_mailbox.v:77`) | `MM_DDR_A2065_WBASE` |
-| RTG VRAM / FB | `0x2700_0000`-`0x277F_FFFF` | `0xA700_0000` | `RTG_DDR_WORD_BASE = 29'h04e00000` (`rtl/rtg_blit.v:101`), `memory_router.v` `4'b1110`, the driver's `$27000000` | `MM_DDR_RTG_WBASE` |
-| Drive sounds | `0x2780_0000`-`0x27BF_FFFF` | `0xA780_0000` | `DS_BASE = 10'h09E` (`rtl/drive_sounds.v:3`, `{DS_BASE, snd[3:0], 15 bits}`) | `MM_DDR_DS_BASE` |
-| `$DD` share page | `0x27FF_4000`-`0x27FF_5FFF` | `0xA7FF_4000` | `memory_router.v` `sel_dd` mapping; Main's `0x07FF_4000` window offset | (fixed by the router) |
-| Z3 RAM 0 | `0x2800_0000`-`0x2FFF_FFFF` | in `DDRAM2` | `memory_router.v`, `ddram_ctrl.v:577` `{3'b001, ...}` | `MM_DDR_FAST_PREFIX` |
-| Z2 RAM / Z3 RAM 1 | `0x3000_0000`-`0x3FFF_FFFF` | in `DDRAM2` | as above | |
-| Split window | `[0x1FF0_0000, 0x2800_0000)` | | | `MM_DDR_SPLIT_LO/HI` |
+| Region | Core bytes | CPU (DE25) | Main aperture offset | Constant now | Parameter |
+|---|---|---|---|---|---|
+| RTG VRAM / FB | `0x2700_0000`-`0x277F_FFFF` | `0xA700_0000` | `0x0700_0000` (Main never maps it) | `RTG_DDR_WORD_BASE = 29'h04e00000` (`rtl/rtg_blit.v:101`), `memory_router.v` `4'b1110`, the driver's `$27000000` | `MM_DDR_RTG_WBASE` |
+| Drive sounds | `0x2780_0000`-`0x27BF_FFFF` | `0xA780_0000` | `0x0780_0000` | `DS_BASE = 10'h09E` (`rtl/drive_sounds.v:3`, `{DS_BASE, snd[3:0], 15 bits}`) | `MM_DDR_DS_BASE` |
+| **A2065 mailbox (new home)** | `0x27F0_0000`-`0x27F0_FFFF` | `0xA7F0_0000` | `0x07F0_0000` | DE10: `DDR3_BASE = 29'h03FE0000` = core `0x1FF0_0000` (`rtl/A2065/a2065_ddr3_mailbox.v:77`); DE25: `29'h04FE0000` | `MM_DDR_A2065_WBASE` |
+| `$DD` share page | `0x27FF_4000`-`0x27FF_5FFF` | `0xA7FF_4000` | `0x07FF_4000` (confirmed) | `memory_router.v` `sel_dd` mapping | (fixed by the router) |
+| Z3 RAM 0 | `0x2800_0000`-`0x2FFF_FFFF` | in `DDRAM2` | | `memory_router.v`, `ddram_ctrl.v:577` `{3'b001, ...}` | `MM_DDR_FAST_PREFIX` |
+| Z2 RAM / Z3 RAM 1 | `0x3000_0000`-`0x3FFF_FFFF` | in `DDRAM2` | | as above | |
+| Split window | `[0x2700_0000, 0x2800_0000)` | | | | `MM_DDR_SPLIT_LO/HI` |
 
-Moving RTG VRAM would need the core to translate `FB_BASE` (the Amiga driver's value is on users' disks); moving
-the share page needs a router change and Main's window. Both are avoided unless Main's map forces them.
-
-What the current DE25 image reserves (Buildroot `board/mister/de25nano/socfpga_agilex5_de25nano.dts`, all
-`no-map`, Linux `mem=479M` ends at `0x9DEF_FFFF`) and what each Minimig region lands on:
-
-| CPU range | DTS node / owner | Minimig use | Conflict? |
-|---|---|---|---|
-| `0x9E00_0000`-`0x9F7F_FFFF` | `mister-scaler`; our shell's `ascal` uses 3 x 8 MiB from core `0x1E00_0000` (`sys_top_de25.sv:297-298`); Main's `kDe25ScalerOut` is 24 MiB | none | no |
-| `0x9F80_0000`-`0x9FFF_FFFF` | tail of `mister-scaler` (32 MiB node); unused by our shell; the scan-out region rule allows a framebuffer from `0x9F80_0000` | A2065 mailbox at `0x9FF0_0000` | **only if Main puts a framebuffer there** (question Q4) |
-| `0xA000_0000`-`0xA1FF_FFFF` | `mister-fb`, Main's framebuffer (`kDe25FbReservation`, scan-out `BASE_LO` reset `0xA000_1000`) | none | no |
-| `0xA200_0000`-`0xAFFF_FFFF` | `mister-core@a2000000` | RTG, drive sounds, share, Z3 RAM 0 (Z3 goes to `DDRAM2`) | no |
-| `0xB000_0000`-`0xBFFF_FFFF` | `mister-core@b0000000` | Z2 / Z3 RAM 1 (go to `DDRAM2`) | no |
-
-The N64 "Clean HDMI" copy at core `0x3100_0000` is N64's own region, not a shared reservation; Minimig does not
-care. Under the Buildroot layout proposal (`docs/de25-memory-layout-proposal.md`: "the DE25 map is the DE10 map plus
-`0x8000_0000`"), every Minimig address stays valid; the A2065 page lands in reserved RAM below the window there too.
-The framework's DDR aperture must keep its lower bound at or below core `0x1FF0_0000`.
+- **Main's framebuffer is safe.** Minimig's DDR traffic (CPU and chip DMA) is issued only when
+  `ramaddr[28:26] != 0` (`zram_sel`, `Minimig.sv:330`; `router_zram_sel`, `rtl/chipdma_arb.v:147`), i.e. at core
+  `0x2400_0000` and up; chip RAM, slow RAM and Kickstart are in SDRAM. Core `0x2000_0000`-`0x23FF_FFFF` is never
+  addressed.
+- **The A2065 page moves on the DE25 only.** The DE10's `0x1FF0_0000` is CPU `0x9FF0_0000` here: reachable by the
+  core (the shell's aperture starts at core `0x1E00_0000`) but outside Main's aperture and inside the DTS
+  `mister-scaler` node's tail, where the scan-out rule would also admit a framebuffer. Core `0x27F0_0000` is inside
+  Main's aperture, in the `mister-core@a2000000` reserved tile, and clear of every Minimig region (drive sounds end at
+  `0x27BF_FFFF`, the share page starts at `0x27FF_4000`; Minimig maps nothing in `0x27C0_0000`-`0x27FE_FFFF`). Main
+  adds one row at aperture offset `0x07F0_0000`; the mailbox layout is unchanged (RAM +0..0x7FFF, slots +0x8008,
+  ring +0x8800). Alternative (D6): keep `0x1FF0_0000` and have Main map CPU `0x9FF0_0000` outside its aperture.
+- RTG VRAM cannot move without the core translating `FB_BASE` (the driver's value is on users' disks); the share page
+  cannot move without a router change and Main's row. Neither is needed.
+- What the current DE25 image reserves (Buildroot `board/mister/de25nano/socfpga_agilex5_de25nano.dts`, all `no-map`,
+  Linux `mem=479M` ends at `0x9DEF_FFFF`): `0x9E00_0000` 32 MiB `mister-scaler`, `0xA000_0000` 32 MiB `mister-fb`
+  (Main's), `0xA200_0000` 224 MiB and `0xB000_0000` 256 MiB `mister-core`. Every Minimig region in HPS DDR is in
+  `0xA700_0000`-`0xA7FF_5FFF`, inside the first `mister-core` tile.
+- The "Clean HDMI" copy at core `0x3100_0000` is N64's own region; the shell does not use it, and Minimig's
+  addresses there (Z2 / Z3 RAM 1) go to `DDRAM2`. In the no-`DDRAM2` A/B build they would be HPS DDR inside
+  `mister-core@b0000000`, which nothing else uses while Minimig runs.
+- Under the Buildroot layout proposal (`docs/de25-memory-layout-proposal.md`) these addresses stay valid.
 
 ### 4.5 Latency gate before RTL depends on `DDRAM2`
 
@@ -422,16 +430,14 @@ Not implemented here; the list goes to the Main session.
 - **MR1 (baseline):** a current Main loads `Minimig_DE25` with its manifest, serves PAD, OCRAM OSD and OCRAM EVT,
   and runs every Minimig path over the link. Confirm nothing in Main's Minimig profile is DE10-only (the ladder,
   `Grant::Mailbox`).
-- **MR2 (DDR map, the alignment ask):**
-  - a. Confirm Main's DE25 FPGA aperture (CPU `0xA000_0000`, 512 MiB, fabric base core `0x2000_0000`,
-    `board_apertures.h`) maps the share page at core `0x27FF_4000` = CPU `0xA7FF_4000`.
-  - b. Confirm Main never writes core `0x2200_0000`-`0x3FFF_FFFF` while Minimig runs, other than the regions
-    below; Main's own framebuffer stays at CPU `0xA000_0000`-`0xA1FF_FFFF`.
-  - c. A2065: `kNicMailbox` is unsourced on the DE25 in v0.7.8 (`boards_table.h`, `kDe25Regions`). Source it at
-    CPU `0x9FF0_0000`, 64 KiB (the DE10's `0x1FF0_0000` + `0x8000_0000`), and service the ring there.
-  - d. Drive sounds: load `drivesounds.bin` to core `0x2780_0000` = CPU `0xA780_0000`, at most 4 MiB (neither local
-    Main clone loads it today; whichever Main does must use this address).
-  - e. Never place a scan-out framebuffer in CPU `0x9F80_0000`-`0x9FFF_FFFF` (the A2065 page is there).
+- **MR2 (DDR map; Main's input is `de25/MAIN-DDR-REGIONS.md`, this is the reply for its check):**
+  - a. Share page at aperture offset `0x07FF_4000` (core `0x27FF_4000`, CPU `0xA7FF_4000`): unchanged, as Main has it.
+  - b. Minimig touches HPS DDR only in core `0x2700_0000`-`0x27FF_5FFF` (CPU `0xA700_0000`-`0xA7FF_5FFF`); Main's
+    framebuffer (core `0x2000_0000`-`0x21FF_FFFF`) and scaler output are never addressed (4.4).
+  - c. A2065: add the NIC mailbox row at aperture offset `0x07F0_0000` (core `0x27F0_0000`, CPU `0xA7F0_0000`),
+    64 KiB, same layout, and service the ring there. Until then Main keeps the card off, as it does now.
+  - d. Drive sounds: Main's input lists no loader. To ship them, load `drivesounds.bin` at aperture offset
+    `0x0780_0000` (core `0x2780_0000`), at most 4 MiB; without it the item shows "No file" and the core plays nothing.
 - **MR3:** with `DDRAM2`, wait for `SHELL_STAT` bit 3 (or report bit 4) before the first `userio` write after a load
   (the core is held in reset about 1.2 s).
 - **MR4:** keep the OCRAM RUN-drop rule before every load (generic).
@@ -455,7 +461,7 @@ Not implemented here; the list goes to the Main session.
 | R3 | Silent Pro synthesis differences (forward refs, `.*`, 16754) | fix before fit 1; 16788 gate; fit-1 ALM check |
 | R4 | Fast-RAM latency in `DDRAM2` vs the DE10 | latency gate 4.5; A/B build D4 |
 | R5 | First `MISTER_FB` / palette user on the DE25 | board test B7 early; scan-out precedence documented (MR8) |
-| R6 | A2065 page in the scaler node's tail | MR2c/MR2e; aperture lower bound (4.4) |
+| R6 | A2065 page moved on the DE25 (`0x27F0_0000`): a DE25-only constant in a shared file | one parameter, guarded; Main's row MR2c; bench T10 checks the split routes it to `DDRAM` |
 | R7 | Refresh starvation under a slot-filling CPU loop (DE10 has it too) | bench count; D2 |
 | R8 | Fit: Minimig's DE10 size is unmeasured | T02 first; levers 10.2; staged drop 1.2 |
 | R9 | Link speed: Kickstart, HDF and floppy over SPI are slower than on the DE10 | MR5/MR6 later; usable at normal speed |
@@ -498,7 +504,7 @@ Guarded edits to shared files:
 | `rtl/userio.v`, `rtl/MiSTerFloppyi2c.v` | 16754 hoists; forward refs |
 | `rtl/fx68k/fx68k.sv` | `Irc` |
 | `rtl/fpga-toccata/toccata_fifo.sv` | `M20K`; initialisers |
-| `rtl/A2065/a2065_ddr3_mailbox.v`, `rtl/rtg_blit.v`, `rtl/drive_sounds.v` (default parameter only) | bases from `minimig_ddr_map.vh` (same values) |
+| `rtl/A2065/a2065_ddr3_mailbox.v`, `rtl/rtg_blit.v`, `rtl/drive_sounds.v` (default parameter only) | bases from `minimig_ddr_map.vh` (same values, except the A2065 base) |
 | `rtl/ddram_ctrl.v` | latency counter behind `MINIMIG_DE25_DDRLAT`; forward refs |
 | `rtl/sdram_ctrl.v` | only under S0: `inout reg`, forward refs |
 | `agnus.v`, `cpu_wrapper.v`, `ide.v`, `fastchip.v`, `gayle.v`, `paula_floppy.v`, `agnus_beamcounter.v`, `minimig.v`, `cart.v`, `denise.v`, `MiSTerFloppyRAWIO.v`, `rtg.v`, `minimig_bankmapper.v` | forward refs |
@@ -514,7 +520,7 @@ Owner decision D5: guarded edits in `Minimig.sv` (default, one file to sync with
 | T02 | DE10 Q17 compile of `375e344` on a `git archive` copy: ALM, M10K, timing baseline | report saved in `de25/` notes |
 | T03 | framework import, `.gitignore`, `fetch-baseline.sh` | `de10_same` (sys only) |
 | T04 | `minimig_de10_same.sh` with BASE = T01, planted fault | fails on the fault, passes clean |
-| T05 | revision files, qip, `core_up`, `vid_mhz`, `ddr_map.vh` | `port-check --pre`, `lint-a5 --strict` |
+| T05 | revision files, qip, `core_up`, `vid_mhz`, `ddr_map.vh`; send the 4.4 layout to Main's maintainer | `port-check --pre`, `lint-a5 --strict`; Main's layout check back before T12 |
 | T06 | legality pass (section 7 #1-4, 8, 9, 11-13) | `de10_same` |
 | T07 | RAM forms + bench | `minimig_ram_a5.sh` |
 | T08 | S1 controller + datasheet/lockstep bench (and S0 legality form) | `minimig_sdram.sh`; first-fill analysis written |
@@ -567,6 +573,6 @@ Board tests, run by the owner or the main session, in order:
 | D3 | Region selectors: core-local copy of the clock-control IP, or a framework "core alternate rate" feature | **core-local copy** |
 | D4 | Fast RAM in `DDRAM2` (private, +1,930 ALMs, 1.2 s calibration per load) or `DDRAM` (shared with the scaler) | **`DDRAM2`**, subject to gate 4.5 |
 | D5 | Guarded edits in `Minimig.sv` or a DE25-only top | **guarded edits** |
-| D6 | HPS DDR addresses: keep every DE10 address (+`0x8000_0000` on the CPU side), A2065 page at CPU `0x9FF0_0000` | **keep**, PROVISIONAL until Main confirms MR2 |
+| D6 | HPS DDR addresses: every DE10 address kept except the A2065 page, which moves to core `0x27F0_0000` (inside Main's aperture); alternative: keep `0x1FF0_0000` (CPU `0x9FF0_0000`, outside Main's aperture, in the scaler node's tail) | **move to `0x27F0_0000`**, PROVISIONAL until Main's maintainer checks the layout (T05) |
 | D7 | FIO + UIO built before Main uses them | **built** (lever L3) |
 | D8 | Staged feature drop order if the fit fails (1.2) | A2065, Toccata, CDTV, RTG blitter, CD32 |
