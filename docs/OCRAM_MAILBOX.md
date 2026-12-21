@@ -543,7 +543,9 @@ walker serves it in every session.
   cycles apart, holds the next strobe while `ioctl_wait` (or the link's own wait) is up, and drops the select
   between frames. A core must raise `ioctl_wait` within GAP - 3 cycles of an `ioctl_wr` to stop the next one. The
   last ring word is answered only once the select has dropped, so C_IDX[1] reaching a frame's end means the frame
-  has played. The session's enable falling ends a frame short: the select drops and the rest of the record is
+  has played. With `MISTER_LW_WORDS` that answer also waits N + 1 launches of the WORDS sweep after the drop, so a
+  WORDS read after C_IDX[1] sees the record's effect (docs/LW_BRIDGE.md, "WORDS block"). The session's enable
+  falling ends a frame short: the select drops and the rest of the record is
   discarded by the walker. The word in flight still waits for its acknowledge, which `ioctl_wait` withholds with no
   timeout (as it stalls a stock SPI host), so a core that holds `ioctl_wait` high keeps the player, and the next
   hello's echo, waiting until it drops it or is reset or reloaded (docs/LW_BRIDGE.md, "Playing").
@@ -562,6 +564,10 @@ RTC and timestamp toggles, the mount strobe's fall, an OSD control word's enable
 
 - **One select a frame.** The link's OSD transaction raises both OSD selects together; on ring 1 it is two frames,
   `sel` 2 then `sel` 3, each only if the mask serves it.
+- **A core's own mask.** `MISTER_OCRAM_FIO_SELS` (a 4-bit value, `{osd_vga, osd_hdmi, fpga, uio}`) replaces the
+  mask in C_K[9] and the walker, for a core whose FPGA select is not `hps_io`'s: Minimig sets 13 (selects 0, 2 and
+  3), so a select-1 record is skipped, never played into its floppy decoder. It needs `MISTER_OCRAM_UIO`
+  (`ocram_fio_sels_needs_MISTER_OCRAM_UIO`); without it the mask is as above.
 - **Write-only words.** The frame's replies are not read back. A word whose reply the host acts on stays on the
   link (or goes by capture, `MISTER_OCRAM_LANE`). So do `0x14` and `0x30`: `0x30` holds its frame on `vs_wait`,
   and ring 1 behind it, for up to a video frame.

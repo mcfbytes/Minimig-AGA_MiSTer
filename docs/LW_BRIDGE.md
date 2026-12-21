@@ -110,6 +110,7 @@ analogy with a fit of an earlier revision. None of this revision has been fitted
 | L0 floor | `MISTER_LW` | the firewall, the decode, the directory and its header words, the host enable, GPI bits 25, 24 and 22, the 384-bit `HPS_BUS` | 150-200 ALMs, no block memory |
 | L1 pads | `MISTER_LW_PAD` | the PAD block, `hps_io`'s LW write arm | 150-185 ALMs, 1 M10K |
 | L1 keys (PROVISIONAL) | `MISTER_LW_KBM` | the key, mouse and trigger stores in PAD and its LW write arm, the FIFO's level | 35-45 ALMs and about 8 a pad whose triggers the core wires; PAD's M10K, 40 bits wide |
+| L1 words (PROVISIONAL) | `MISTER_LW_WORDS` | the WORDS block: its role table, a mirror and a store slot a role, two `lw_xfer` handshakes | 20-40 ALMs and a 32-bit mirror register a role; the store slots may take an MLAB |
 | L2 events | `MISTER_LW_EVT` | the EVT block, `hps_io`'s event exports, line 2 | 85-120 ALMs, 132 of its registers being the status hold on `clk_sys`; no block memory |
 | L3 SECTOR | `MISTER_LW_SECTOR_SLOT` and its geometry | the SECTOR block and its enable link, line 1, the core-side muxes, `hps_io`'s commit mark | 325-400 ALMs and about 12 per mux, 3 M10K |
 | L3 lane | `MISTER_LW_LANE` | the LANE block and its enable link, `lw_link`, line 3 | 225-255 ALMs, 3 M10K |
@@ -267,6 +268,7 @@ reads `0xDEADBEEF` and drops stores, inside the window or outside it, and an una
 | window offset | absolute LW | size | block |
 |---|---|---|---|
 | `0x00000` | `0x40000` | `0x1000` | directory: header and entries; the rest of the page reads 0 |
+| `0x01000` | `0x41000` | `0x0100` | WORDS (with `MISTER_LW_WORDS`, PROVISIONAL) |
 | `0x03000` | `0x43000` | `0x1000` | EVT (with `MISTER_LW_EVT`) |
 | `0x04000` | `0x44000` | `0x2000` | OSDBUF (with `MISTER_LW_OSD`) |
 | `0x06000` | `0x46000` | `0x1000` | LANE (with `MISTER_LW_LANE`) |
@@ -772,7 +774,8 @@ Stores must be full words (all four byte enables). Every other offset reads 0.
 
 A core's own LW registers, each named by a role: a host touches only the words the table lists, and a role it does
 not know is skipped. `MISTER_LW_WORDS=N` builds it with N roles (1-15; more stops the build at
-`lw_words_more_than_15_roles`; a window given `WORDS_N` without the macro stops at `lw_words_needs_MISTER_LW_WORDS`).
+`lw_words_more_than_15_roles`). Without the macro no file carries a word of it: the window has no `WORDS_N` parameter
+and the download player no fence, so an LW build without WORDS preprocesses as before it.
 
 | block offset | word |
 |---|---|
@@ -781,7 +784,8 @@ not know is skipped. `MISTER_LW_WORDS=N` builds it with N roles (1-15; more stop
 | `+0x08 + 8i` | role *i*'s byte offset in the block: `0x80 + 4i` in this build |
 | `+0x80 + 4i` | role *i*'s word |
 
-Every other word reads 0. The `use` and `protocol` numbers are the host's (Minimig's are in `de25/BUILD3.md` §1).
+Every other word reads 0. The `use` and `protocol` numbers are the host's: a core lists the roles it serves, and a
+host defines what each number means.
 
 - **Reads have no side effect.** A read role's word is a mirror: a sweep on `clk_sys` sends each role's value through
   one held-data handshake (`lw_xfer`), so a value the core set is readable within one sweep (N handshakes, about
@@ -792,6 +796,10 @@ Every other word reads 0. The `use` and `protocol` numbers are the host's (Minim
   in order. A store to a read role, a partial store, and a store outside the roles are ignored.
 - **The core's ports** (`emu_ports.vh`): `LW_WORDS_ROLE[32N-1:0]` the descriptors (constants), `LW_WORDS_RD[32N-1:0]`
   the read roles' values on `clk_sys`, and the store strobe above.
+- **A table a host refuses:** a count whose table does not fit the block, an offset not 4-aligned, inside the table or
+  outside the block, one `{use, protocol}` named twice, or a descriptor with bits 31:25 set. The block's own offsets
+  always pass; the descriptors are the core's, so a core lists each role once. `tb/words_tb.sv` (arm WD of
+  `tb/run.sh`) reads every table it builds under these rules, and `tb/wfence_tb.sv` the fence below.
 - **The ring-1 fence** (with `MISTER_OCRAM_FIO`): the sweep's launch pulse (`words_tick`, one per role) goes to the
   download player (`hps_ocram_rx`'s `w_tick`, its `WORDS_N`). A frame's last answer, so its C_IDX[1] store, waits
   N + 1 launches after the select drops: every role is relaunched after the record's effect and the last one has
