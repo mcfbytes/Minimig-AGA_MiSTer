@@ -47,3 +47,4 @@ c5_pin_model_dump.txt
 /de25/baseline_hps.tcl
 # the core-local IP RTL quartus_ipgenerate writes (de25/ip_core/*.ip are committed)
 /de25/ip_core/*/
+/de25/tools/__pycache__/
