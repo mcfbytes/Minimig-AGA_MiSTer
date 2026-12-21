@@ -57,9 +57,12 @@ set_global_assignment -name PLACEMENT_EFFORT_MULTIPLIER 8.0
 set_global_assignment -name VERILOG_MACRO "MISTER_FB=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_FB_PALETTE=1"
 
-# The LW bridge and the OCRAM mailbox, the DE25 build 1 tiers (de10/README.md); Minimig.qsf stays stock
+# The LW bridge and the OCRAM mailbox, the DE25 build 3 tiers (de10/README.md); Minimig.qsf stays stock
 set_global_assignment -name VERILOG_MACRO "MISTER_LW=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_LW_PAD=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_LW_WORDS=8"
+set_global_assignment -name VERILOG_MACRO "MISTER_LW_KBM=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_LW_KBM_CODES=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_OSD=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_EVT=1"
@@ -72,4 +75,5 @@ set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_FIO_SELS=13"
 source sys/sys.tcl
 source sys/sys_analog.tcl
 source files.qip
+set_global_assignment -name QIP_FILE de10/files_lwo.qip
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

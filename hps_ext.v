@@ -87,13 +87,13 @@ module hps_ext
 	input             cdtv_req,
 	input             cdtv_nvr_dirty,
 	input             cdtv_card_dirty
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 	,
-	// MISTER_DE25: one LW key or mouse event {buttons, type[1:0], data[7:0]} from the KBM adapter (de25/BUILD2.md)
+	// MISTER_LW: one LW key or mouse event {buttons, type[1:0], data[7:0]} from the KBM adapter (de25/BUILD2.md)
 	input             lw_ev,
 	input      [10:0] lw_ev_d,
 	output            lw_ev_ack,
-	// MISTER_DE25: {DiskRequest, Ide}'s mirror, the 0x63 answer (de25/BUILD3.md 4)
+	// MISTER_LW: {DiskRequest, Ide}'s mirror, the 0x63 answer (de25/BUILD3.md 4)
 	output reg [15:0] lw_ide
 `endif
 );
@@ -195,8 +195,8 @@ always@(posedge clk_sys) begin : main_proc
 		cdda_dout <= io_din;
 		akiko_dout <= io_din;
 		cdtv_dout <= io_din;
-`ifdef MISTER_DE25
-		// MISTER_DE25: the track opcode's tag (word 1) selects no sink (de25/BUILD3.md 5)
+`ifdef MISTER_LW
+		// MISTER_LW: the track opcode's tag (word 1) selects no sink (de25/BUILD3.md 5)
 		if(byte_cnt == 1 && cmd != 'h64) begin
 `else
 		if(byte_cnt == 1) begin
@@ -307,8 +307,8 @@ always@(posedge clk_sys) begin : main_proc
 			endcase
 		end
 	end
-`ifdef MISTER_DE25
-	// MISTER_DE25: an LW event takes a cycle without a link strobe; buttons set the level as the link's byte 3
+`ifdef MISTER_LW
+	// MISTER_LW: an LW event takes a cycle without a link strobe; buttons set the level as the link's byte 3
 	if(lw_ev_ack) begin
 		if(lw_ev_d[10]) mouse_buttons <= lw_ev_d[2:0];
 		else begin
@@ -320,7 +320,7 @@ always@(posedge clk_sys) begin : main_proc
 `endif
 end
 
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 assign lw_ev_ack = lw_ev & ~(io_uio & io_strobe);
 always @(posedge clk_sys) lw_ide <= {akiko_rst_cnt, cdtv_card_dirty, cdtv_nvr_dirty, akiko_req, akiko_sec_req, akiko_rx_busy, cdda_req, akiko_nvr_dirty, cdtv_req, ide_req};
 `endif

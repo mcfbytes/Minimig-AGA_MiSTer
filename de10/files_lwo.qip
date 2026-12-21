@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Minimig_LWO's files beyond files.qip: the builds 2 and 3 modules (board-neutral, kept in de25/rtl) and the DE10 map
+set_global_assignment -name SOURCE_FILE de10/rtl/minimig_ddr_map.vh
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_stage.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_lw_kbm.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_uio_feed.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_fdd_trk.sv

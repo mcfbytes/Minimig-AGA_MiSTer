@@ -122,9 +122,9 @@ module paula
 	output  [6:0] USER_OUT,
 	output [2:0] mister_floppy_status,
 	output  [8:0] drive_snd
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 	,
-	// MISTER_DE25: the floppy's WORDS roles and ring-1 track opcode (de25/BUILD3.md)
+	// MISTER_LW: the floppy's WORDS roles and ring-1 track opcode (de25/BUILD3.md)
 	input         IO_UIO,
 	output        fdd_lw_wait,
 	input         fdd_lw_we,
@@ -304,7 +304,7 @@ paula_floppy pf1
 	.USER_IN(USER_IN),
 	.USER_OUT(USER_OUT),
 	.mister_floppy_status(mister_floppy_status),
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 	.IO_UIO(IO_UIO),
 	.fdd_lw_wait(fdd_lw_wait),
 	.fdd_lw_we(fdd_lw_we),

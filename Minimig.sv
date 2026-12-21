@@ -202,12 +202,12 @@ wire         cdda_req;
 wire         cdda_wr;
 wire         cdda_flush;
 `endif
-`ifdef MISTER_DE25
-// MISTER_DE25: the LW KBM adapter's events into hps_ext (de25/BUILD2.md)
+`ifdef MISTER_LW
+// MISTER_LW: the LW KBM adapter's events into hps_ext (de25/BUILD2.md)
 wire        lw_ev;
 wire [10:0] lw_ev_d;
 wire        lw_ev_ack;
-wire [15:0] lw_ide;     // MISTER_DE25: the 0x63 answer, {DiskRequest, Ide}'s mirror (de25/BUILD3.md)
+wire [15:0] lw_ide;     // MISTER_LW: the 0x63 answer, {DiskRequest, Ide}'s mirror (de25/BUILD3.md)
 wire        fdd_lw_we;
 wire [15:0] fdd_lw_std;
 wire [47:0] fdd_lw_rd;
@@ -866,13 +866,21 @@ wire [7:0]  a2065_mem_burstcount, a2065_mem_byteenable;
 wire        a2065_mem_read, a2065_mem_write;
 wire [63:0] a2065_mem_writedata, a2065_mem_readdata;
 wire        a2065_mem_readdatavalid, a2065_mem_waitrequest;
-`ifdef MISTER_DE25
-// MISTER_DE25: the STAGE copier's userio feed and its DDR reads, in the A2065's port (the card is off; BUILD2.md)
+`ifdef MISTER_LW
+// MISTER_LW: the STAGE copier's userio feed and its DDR reads, in the A2065's port (on the DE25 the card is off;
+// BUILD2.md); on the DE10 the card keeps the port and the copier joins it through stg_arb (de10/README.md)
 wire        feed_own, feed_ena, feed_strobe, feed_wait, feed_hlt;
 wire  [7:0] feed_din;
 wire [28:0] stg_addr;
 wire        stg_read, stg_valid, stg_wait;
 wire [63:0] stg_rdata;
+`ifndef MISTER_DE25
+wire [28:0] sa_address;
+wire [7:0]  sa_burstcount, sa_byteenable;
+wire        sa_read, sa_write;
+wire [63:0] sa_writedata, sa_readdata;
+wire        sa_readdatavalid, sa_waitrequest;
+`endif
 `endif
 
 `ifndef MISTER_DE25
@@ -916,6 +924,28 @@ a2065_ddram_arbiter dsnd_arb
 	.m0_byteenable   (8'hFF),
 	.m0_write        (1'b0),
 	.m0_waitrequest  (stg_wait),
+`else
+	.m0_address      (a2065_mem_address),
+	.m0_burstcount   (a2065_mem_burstcount),
+	.m0_read         (a2065_mem_read),
+	.m0_readdata     (a2065_mem_readdata),
+	.m0_readdatavalid(a2065_mem_readdatavalid),
+	.m0_writedata    (a2065_mem_writedata),
+	.m0_byteenable   (a2065_mem_byteenable),
+	.m0_write        (a2065_mem_write),
+	.m0_waitrequest  (a2065_mem_waitrequest),
+`endif
+`elsif MISTER_LW
+`ifdef MISTER_LW_WORDS
+	.m0_address      (sa_address),
+	.m0_burstcount   (sa_burstcount),
+	.m0_read         (sa_read),
+	.m0_readdata     (sa_readdata),
+	.m0_readdatavalid(sa_readdatavalid),
+	.m0_writedata    (sa_writedata),
+	.m0_byteenable   (sa_byteenable),
+	.m0_write        (sa_write),
+	.m0_waitrequest  (sa_waitrequest),
 `else
 	.m0_address      (a2065_mem_address),
 	.m0_burstcount   (a2065_mem_burstcount),
@@ -1334,6 +1364,17 @@ minimig minimig
 `ifdef MISTER_DE25
 	._cpu_reset   (cpu_rst_mm       ), // M68K reset, before the DDRAM2 hold
 	.cram_hold    (cram_hold        ),
+	.feed_own     (feed_own         ),
+	.feed_ena     (feed_ena         ),
+	.feed_strobe  (feed_strobe      ),
+	.feed_din     (feed_din         ),
+	.feed_wait    (feed_wait        ),
+	.feed_hlt     (feed_hlt         ),
+	.fdd_lw_we    (fdd_lw_we        ),
+	.fdd_lw_std   (fdd_lw_std       ),
+	.fdd_lw_rd    (fdd_lw_rd        ),
+`elsif MISTER_LW
+	._cpu_reset   (cpu_rst          ), // M68K reset
 	.feed_own     (feed_own         ),
 	.feed_ena     (feed_ena         ),
 	.feed_strobe  (feed_strobe      ),
@@ -2135,6 +2176,78 @@ assign fdd_lw_std    = LW_WORDS_WD[15:0];
 assign a2065_mem_readdata      = 64'd0;
 assign a2065_mem_readdatavalid = 1'b0;
 assign a2065_mem_waitrequest   = 1'b1;
+`else
+assign {feed_own, feed_ena, feed_strobe, feed_din} = 11'd0;
+assign fdd_lw_we  = 1'b0;
+assign fdd_lw_std = 16'd0;
+`endif
+`ifdef MISTER_LW_KBM
+minimig_lw_kbm lw_kbm
+(
+	.clk(clk_sys), .reset(reset_d), .pad(HPS_BUS[94:46]),
+	.ev(lw_ev), .ev_d(lw_ev_d), .ev_ack(lw_ev_ack), .drops()
+);
+`else
+assign lw_ev   = 1'b0;
+assign lw_ev_d = 11'd0;
+`endif
+`elsif MISTER_LW
+// MISTER_LW (DE10): the DE25's roles, its extent in de10/rtl/minimig_ddr_map.vh; the copier is stg_arb's m1 behind
+// the A2065, which keeps the port (de10/README.md)
+`ifdef MISTER_LW_WORDS
+`include "de10/rtl/minimig_ddr_map.vh"
+wire [31:0] stg_done;
+minimig_stage #(.BASE_W(`MM_DE10_STAGE_W), .SIZE(`MM_DE10_STAGE_SIZE)) stage
+(
+	.clk(clk_sys), .reset(reset_d),
+	.bell(LW_WORDS_WE && LW_WORDS_WI == 4'd0), .bell_d(LW_WORDS_WD),
+	.hlt(feed_hlt), .done(stg_done),
+	.uio(io_uio), .own(feed_own), .ena(feed_ena), .strobe(feed_strobe), .din(feed_din), .wait_in(feed_wait),
+	.dclk(clk_114), .d_addr(stg_addr), .d_read(stg_read), .d_rdata(stg_rdata), .d_valid(stg_valid),
+	.d_wait(stg_wait)
+);
+a2065_ddram_arbiter stg_arb
+(
+	.clk             (clk_114),
+	.rst             (reset_d),
+
+	.m0_address      (a2065_mem_address),
+	.m0_burstcount   (a2065_mem_burstcount),
+	.m0_read         (a2065_mem_read),
+	.m0_readdata     (a2065_mem_readdata),
+	.m0_readdatavalid(a2065_mem_readdatavalid),
+	.m0_writedata    (a2065_mem_writedata),
+	.m0_byteenable   (a2065_mem_byteenable),
+	.m0_write        (a2065_mem_write),
+	.m0_waitrequest  (a2065_mem_waitrequest),
+
+	.m1_address      (stg_addr),
+	.m1_burstcount   (8'd1),
+	.m1_read         (stg_read),
+	.m1_readdata     (stg_rdata),
+	.m1_readdatavalid(stg_valid),
+	.m1_writedata    (64'd0),
+	.m1_byteenable   (8'hFF),
+	.m1_write        (1'b0),
+	.m1_waitrequest  (stg_wait),
+
+	.s_address       (sa_address),
+	.s_burstcount    (sa_burstcount),
+	.s_read          (sa_read),
+	.s_readdata      (sa_readdata),
+	.s_readdatavalid (sa_readdatavalid),
+	.s_writedata     (sa_writedata),
+	.s_byteenable    (sa_byteenable),
+	.s_write         (sa_write),
+	.s_waitrequest   (sa_waitrequest)
+);
+// the roles as on the DE25 (de25/BUILD3.md 2); StageBase and StageSize read the DE10 extent
+assign LW_WORDS_ROLE = {32'h0004_0001, 32'h0103_0003, 32'h0003_0002, 32'h0003_0001,
+                        32'h0000_0007, 32'h0000_0006, 32'h0000_0005, 32'h0100_0004};
+assign LW_WORDS_RD   = {16'd0, lw_ide, 32'd0, 16'd0, fdd_lw_rd[47:32], fdd_lw_rd[31:0],
+                        `MM_DE10_STAGE_SIZE, `MM_DE10_STAGE_BASE, stg_done, 32'd0};
+assign fdd_lw_we     = LW_WORDS_WE && LW_WORDS_WI == 4'd6;
+assign fdd_lw_std    = LW_WORDS_WD[15:0];
 `else
 assign {feed_own, feed_ena, feed_strobe, feed_din} = 11'd0;
 assign fdd_lw_we  = 1'b0;

@@ -127,9 +127,9 @@ module paula_floppy
 	output	[2:0]  mister_floppy_status,  // bit 0=Detected, Bit1= running in IBM Drive mode (compared to Shuggart), Bit2=Swapped Cable
 
 	output reg [8:0] drive_snd
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 	,
-	// MISTER_DE25: the floppy's WORDS roles and ring-1 track opcode (de25/BUILD3.md)
+	// MISTER_LW: the floppy's WORDS roles and ring-1 track opcode (de25/BUILD3.md)
 	input         IO_UIO,
 	output        fdd_lw_wait,
 	input         fdd_lw_we,
@@ -751,8 +751,8 @@ assign busrd = (reg_address_in[8:1]==DSKDATR[8:1]);
 //disk buffer bus write address decode
 assign buswr = (reg_address_in[8:1]==DSKDAT[8:1]);
 
-`ifdef MISTER_DE25
-// MISTER_DE25: a track word strobes as a select-1 data word, never in a write, and pops nothing (de25/BUILD3.md 5)
+`ifdef MISTER_LW
+// MISTER_LW: a track word strobes as a select-1 data word, never in a write, and pops nothing (de25/BUILD3.md 5)
 wire        trk_stb, std_stb;
 wire [15:0] trk_d, std_d;
 wire        trk_wr = sel_external ? 1'b0 : trackwr;
@@ -778,7 +778,7 @@ wire stbdat = cmd_fdd && stb7 && &cmd_cnt;
 
 
 // fifo data input multiplexer  (rx_data=from mister, data_in=from bus)
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 assign fifo_in[15:0] = _selx ? 16'h0000 : ((trackrd|virtualFloppyMode) ? rxd[15:0] : data_in[15:0]);
 `else
 assign fifo_in[15:0] = _selx ? 16'h0000 : ((trackrd|virtualFloppyMode) ? rx_data[15:0] : data_in[15:0]);
@@ -798,7 +798,7 @@ assign paula_fifo_wr = virtualFloppyMode ? stbdat :
 `ifndef MISTER_DE25
 wire paula_fifo_rd;
 `endif
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 assign paula_fifo_rd = virtualFloppyMode ? virtualFluxDataRead : (flux_inuse ? 1'b0 : (busrd & dmaon) | (trackwr & stbdat_l));
 `else
 assign paula_fifo_rd = virtualFloppyMode ? virtualFluxDataRead : (flux_inuse ? 1'b0 : (busrd & dmaon) | (trackwr & stbdat));								 
@@ -857,7 +857,7 @@ end
 
 //DSKSYNC interrupt
 wire sync_match;
-`ifdef MISTER_DE25
+`ifdef MISTER_LW
 assign sync_match = dsksync[15:0]==rxd[15:0] && stbdat && trackrd;
 `else
 assign sync_match = dsksync[15:0]==rx_data[15:0] && stbdat && trackrd;
@@ -944,8 +944,8 @@ always @(posedge clk) begin
 		{disk_fluxmode[3:0], disk_writable[3:0],disk_present[3:0]} <= rx_data[11:0];		
 	else if (rx_data[15:12]==4'b0010 && stb7 && !cmd_cnt)
 		{disk_fluxdensitymode[3:0]} <= rx_data[3:0];		
-`ifdef MISTER_DE25
-	// MISTER_DE25: a DiskStanding store is the poll's word 0 (de25/BUILD3.md 3)
+`ifdef MISTER_LW
+	// MISTER_LW: a DiskStanding store is the poll's word 0 (de25/BUILD3.md 3)
 	else if (std_d[15:12]==4'b0001 && std_stb)
 		{disk_fluxmode[3:0], disk_writable[3:0],disk_present[3:0]} <= std_d[11:0];
 	else if (std_d[15:12]==4'b0010 && std_stb)
@@ -982,8 +982,8 @@ always @(*) begin
 			dmaon = 0;
 			blckint = 0;
 			// This shouldnt check lenzero. Its valid to start DMA with lenzero, and is done with some variants of Rob Northen Copylock. Without this, the check fails.
-`ifdef MISTER_DE25
-			// MISTER_DE25: and every DiskStanding store is the poll's DMA start (de25/BUILD3.md 3)
+`ifdef MISTER_LW
+			// MISTER_LW: and every DiskStanding store is the poll's DMA start (de25/BUILD3.md 3)
 			if (((cmd_fdd && stb7 && cmd_cnt==1) || std_stb || (flux_inuse)) && dmaen && enable)
 `else
 			if (((cmd_fdd && stb7 && cmd_cnt==1) || (flux_inuse)) && dmaen && enable)			
