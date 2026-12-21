@@ -122,6 +122,24 @@ within 0.3 ns. Its write data reaches the pins up to 0.9 ns later than the core'
 therefore has at least that much more write setup margin in the core, and at most about 0.25 ns less write hold
 margin.
 
+## Build 3 (one fit, 2026-12-21)
+
+Tree `/mnt/source/minimig-b3`: `git archive` of 77194bd with `de25/baseline` (8d88fc5) copied in; one
+`run-queue.sh` fit, log `/mnt/source/de25-bench/minimig-b3.log`. Compiles, meets timing at every corner, and
+`build.sh` passes (check..manifest). Contents and benches: BUILD3.md "Build 3 as built".
+
+- `output_files/Minimig_DE25.core.rbf`, 3,887,104 bytes, sha256
+  `2cdfdfb6705ab3b2b6b7bcaf201f7606a63a247b636ce50f7ab5ab313956a1fe`; sof sha256
+  `df0d0bc7fac02e09249fdede282e0b777e281ca51784ba8b6ade609cedd82554`. Copies in `/mnt/source/minimig-artefacts/b3/`.
+- HPS IO hash `DF9589F2...4B1F` at 0x6A374, count 1, as fit 3's.
+- 40,791 ALMs (87 %; fit 3 had 40,189), 52,051 registers, 264 RAM blocks, 2,443,988 block RAM bits, 57 DSP.
+  The WORDS mirrors stay in registers (`mir` has ramstyle logic; synthesis reports it uninferred).
+- Worst setup / hold (ns, all corners): PAL `clk_114` 1.296 / 0.045, PAL `clk_sys` 1.717 / 0.017, PAL SDRAM
+  3.537 / 0.113, NTSC `clk_114` 1.242 / 0.000, NTSC `clk_sys` 1.372 / 0.000, NTSC SDRAM 3.165 / 0.115, `pll_ddr`
+  1.043 / 0.000, `pll_pix` 1.224 / 0.090, `hdmi_tx_clk` 0.155 / 0.545, `clk_bf23` 9.788 / 0.001, `clk_v16` 19.509 /
+  0.108, `pll_audio` 22.170 / 0.032, `hps_internal_osc` 5.532 / 2.090, EMIF phy clocks hold 0.376. No negative slack;
+  minimum pulse width at least 0.220.
+
 ## DE10 (Quartus 17.0.2 Lite)
 
 The branch at 596d36c was compiled with `quartus_sh --flow compile Minimig` in `theypsilon/quartus-lite-c5:17.0.2`,
@@ -159,6 +177,10 @@ Run in `/mnt/source/minimig-fwtest`, a Template clone carrying FR2 and SELF_HOLD
 - `sys/mt32pi.sv`: block-local initial values moved to module scope under `MISTER_DE25` (Warning 16754, lint rule 1).
   Any DE25 core that lists mt32pi needs it. The DE25 has no user port (`USER_IN` is tied off), so on the DE25
   MT32-pi is inert in any case.
+- Build 3's WORDS fence: `sys/lw_words.sv` (`tick`), `sys/lw_sys_window.sv` (`words_tick`), `sys/hps_ocram_rx.sv`
+  (`WORDS_N`, `w_tick`, the player's fence), and their wiring in `sys/sys_top.v` and `sys/de25/sys_top_de25.sv`.
+  The Template's `tb/static.sh`, run with this tree's `sys/`, gives the same two failures as build 2's `sys/` (its
+  rule that every listed kind has a LINE does not know WORDS) and nothing new; arm D of `tb/run.sh` passes.
 
 ## Main requirements (unchanged; ROUTEA-NOTES)
 

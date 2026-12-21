@@ -123,3 +123,65 @@ reset/halt/release/config frames, the RTC, CD32/CDTV status and crop. As build 2
   3 BadRange, 4 Refused (the order of Main's `StageStatus`). DONE's seq is DOORBELL's low 24 bits, so Main compares
   its seq mod 2^24. DONE reads `{0, Busy}` from reset, and a DOORBELL while Busy is ignored.
 - Details of the checks: de25/BUILD2.md.
+
+# Build 3 as built (2026-12-21)
+
+The qsf sets `MISTER_LW_WORDS=8`; everything else is build 2's. Fitted once, timing met, `build.sh` passed
+(NOTES.md "Build 3"); not run on a board. The table in §2 is Minimig.sv's `LW_WORDS_ROLE`
+word for word; `tb/de25/minimig_words.sh` reads it back through the window and checks it against §2 and Main's
+refusal rules (§1).
+
+## Floppy (`rtl/paula_floppy.v` under `MISTER_DE25`, `de25/rtl/minimig_fdd_trk.sv`)
+
+- **Mirrors:** one `clk_sys` register, `{DiskFifo[15:0], DSKSYNC, status}`, from the same terms as the select-1
+  reply mux. The read and write request bits are the beat's (`hostRead`, and `trackwr` gated off for an external
+  drive), so `hostRead`'s FIFO-half-full and head-settling terms are in both. DiskFifo's write-request count is live;
+  the link's reply 2 is the same count latched one word earlier.
+- **DiskStanding:** a store reaches `paula_floppy` as one `clk7_en` sample, as the beat's word 0 does: `0001` in
+  `[15:12]` sets `{flux, writable, present}`; `0010` sets the flux-density bits, as the link's word 0 does (§3 names
+  only `0001`; this is the link's behaviour, nothing more). Every store is also the beat's DMA start. Two stores
+  inside one WORDS drain may merge into one (the block's latest-wins slots); a DMA start is idempotent, and Main
+  stores once a round. A link word 0 and a store in the same `clk7_en` period: the link's wins.
+- **Track opcode:** the decoder watches the link's UIO select (the ring player's select 0). Word 0 must be `0x0064`,
+  word 1 is the tag; from word 2 on, each word raises IO_WAIT in the cycle after its strobe and holds it for two
+  `clk7_en` samples, the first of which hands the word to paula's data path (`rxd`, the DSKSYNC match, `trackrdok`,
+  `~lenzero`, the FIFO's own full check). The pop term (`trackwr & stbdat`) takes only the link's strobe, and a
+  track word is gated off while `trackwr` stands, which also covers flux mode (where paula writes every data word).
+  The select's fall ends the record: a word not yet sampled is dropped.
+- **No FIFO overflow on the ring path in practice:** a record needs the tag's read bit, which `hostRead` clears at
+  1,024 words, so a record starts below 1,024 and ends at most 256 later, in a 2,048-word FIFO. A tag with the read
+  bit clear can match a live status with no request; its words then fill and overflow exactly as the link's
+  (bench S7), or are discarded with no read request (`trackrdok` 0), as the link's are.
+- **hps_ext:** the `0x0064` record's tag is not decoded as a `0x61/0x62` sub-address. Without this, a tag such as
+  `0xF4xx` (drive 3, four drives, zero-active, the track's bits) would raise Akiko's subcode select, and its fall
+  ends a subcode transfer (`akiko_hps_bridge.v` `subcode_done`).
+
+## IDE
+
+`hps_ext` registers the `0x63` answer's expression each `clk_sys` cycle (`lw_ide`); the role reads
+`{16'd0, lw_ide}`.
+
+## The framework's fence (`sys/lw_words.sv`, `sys/hps_ocram_rx.sv`)
+
+`lw_words` reports each launch of a role's value toward its mirror; with `MISTER_LW_WORDS` the download player keeps
+a frame's last answer, and with it the C_IDX[1] store, until N + 1 launches after the select's fall. Measured:
+29-31 `clk_sys` cycles at N = 8 (about 1.1 µs at 28 MHz), once per record. §5's "under 1 µs at 15 roles" was an
+estimate; at 15 roles the sweep is about 2 µs. No wire value changes.
+
+**Not fenced: a link word's acknowledge.** A WORDS read can lag a link word's effect by up to one sweep. The link
+traffic left beside the roles is the write capture: its pops lower the count, and a DiskFifo read less than ~1 µs
+after the capture's last acknowledge may still show the count before it. Main reads the poll once a round, so the
+next round's read is current; Main should not size a second capture act in the same round from a read made right
+after the first.
+
+## Benches
+
+- `tb/de25/minimig_fdd.sh`: two `paula_floppy` side by side under one Amiga, L fed by the link's beat, R by
+  DiskStanding stores and `0x0064` records at the player's pacing (GAP 4-7): the standing store's bits and DMA start;
+  1 and 256 words; wordsync with the sync mid-record; the length running out mid-record, then DSKBLK; tag mismatches
+  (track, read bit) dropped, the drive bits not compared; FIFO filling across 1,024, then overflow at 2,048 as on
+  the link; a write request (count, no pop, the link's capture still pops), also in flux mode; mirrors equal to R's
+  own interleaved link beat across drive, head, track, DSKSYNC, drives and zero-active. `minimig_ide63_tb.sv`:
+  the mirror equals 200 random `0x63` answers; a `0x0064` tag selects no sink. 12 planted faults.
+- `tb/de25/minimig_words.sh`: build 2's table (count 4), Minimig.sv's table (count 8: §2, Main's rules, each read
+  role's source, DiskStanding's strobe), the fence over 300 records (`minimig_wfence_tb.sv`). 14 planted faults.
