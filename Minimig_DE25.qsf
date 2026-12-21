@@ -31,6 +31,10 @@ set_global_assignment -name SOURCE_TCL_SCRIPT_FILE de25/de25_pins.tcl
 set_global_assignment -name VERILOG_MACRO "MISTER_DE25=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_LW=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_LW_PAD=1"
+# Build 2 (de25/BUILD2.md): the WORDS block with STAGE's four roles; keys and mouse on PAD in the Amiga code set
+set_global_assignment -name VERILOG_MACRO "MISTER_LW_WORDS=4"
+set_global_assignment -name VERILOG_MACRO "MISTER_LW_KBM=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_LW_KBM_CODES=1"
 # OCRAM tiers: OSD, status/info events, and the FIO/UIO ring 1 with the FR2 select mask: selects 0, 2, 3, never
 # select 1 (Minimig's floppy), C_K[9] 0x000D0005; ring 1 log2 13 at 0x7000 (de25/MAIN-OCRAM-CONTRACT.md)
 set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM=1"

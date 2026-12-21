@@ -87,6 +87,13 @@ module hps_ext
 	input             cdtv_req,
 	input             cdtv_nvr_dirty,
 	input             cdtv_card_dirty
+`ifdef MISTER_DE25
+	,
+	// MISTER_DE25: one LW key or mouse event {buttons, type[1:0], data[7:0]} from the KBM adapter (de25/BUILD2.md)
+	input             lw_ev,
+	input      [10:0] lw_ev_d,
+	output            lw_ev_ack
+`endif
 );
 
 `ifdef MISTER_DE25
@@ -293,6 +300,21 @@ always@(posedge clk_sys) begin : main_proc
 			endcase
 		end
 	end
+`ifdef MISTER_DE25
+	// MISTER_DE25: an LW event takes a cycle without a link strobe; buttons set the level as the link's byte 3
+	if(lw_ev_ack) begin
+		if(lw_ev_d[10]) mouse_buttons <= lw_ev_d[2:0];
+		else begin
+			kbd_mouse_data <= lw_ev_d[7:0];
+			kbd_mouse_type <= lw_ev_d[9:8];
+			kbd_mouse_level <= ~kbd_mouse_level;
+		end
+	end
+`endif
 end
+
+`ifdef MISTER_DE25
+assign lw_ev_ack = lw_ev & ~(io_uio & io_strobe);
+`endif
 
 endmodule

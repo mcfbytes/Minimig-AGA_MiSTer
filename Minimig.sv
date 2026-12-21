@@ -197,6 +197,12 @@ wire         cdda_req;
 wire         cdda_wr;
 wire         cdda_flush;
 `endif
+`ifdef MISTER_DE25
+// MISTER_DE25: the LW KBM adapter's events into hps_ext (de25/BUILD2.md)
+wire        lw_ev;
+wire [10:0] lw_ev_d;
+wire        lw_ev_ack;
+`endif
 hps_ext hps_ext(.*, .ide_req(ide_fast ? ide_f_req : ide_c_req),  .ide_din(ide_fast ? ide_f_readdata : ide_c_readdata));
 
 assign LED_POWER[1] = 1;
@@ -851,6 +857,14 @@ wire [7:0]  a2065_mem_burstcount, a2065_mem_byteenable;
 wire        a2065_mem_read, a2065_mem_write;
 wire [63:0] a2065_mem_writedata, a2065_mem_readdata;
 wire        a2065_mem_readdatavalid, a2065_mem_waitrequest;
+`ifdef MISTER_DE25
+// MISTER_DE25: the STAGE copier's userio feed and its DDR reads, in the A2065's port (the card is off; BUILD2.md)
+wire        feed_own, feed_ena, feed_strobe, feed_wait, feed_hlt;
+wire  [7:0] feed_din;
+wire [28:0] stg_addr;
+wire        stg_read, stg_valid, stg_wait;
+wire [63:0] stg_rdata;
+`endif
 
 `ifndef MISTER_DE25
 wire [28:0] mem2_address;
@@ -882,6 +896,18 @@ a2065_ddram_arbiter dsnd_arb
 	.clk             (clk_114),
 	.rst             (reset_d),
 
+`ifdef MISTER_DE25
+`ifdef MISTER_LW_WORDS
+	.m0_address      (stg_addr),
+	.m0_burstcount   (8'd1),
+	.m0_read         (stg_read),
+	.m0_readdata     (stg_rdata),
+	.m0_readdatavalid(stg_valid),
+	.m0_writedata    (64'd0),
+	.m0_byteenable   (8'hFF),
+	.m0_write        (1'b0),
+	.m0_waitrequest  (stg_wait),
+`else
 	.m0_address      (a2065_mem_address),
 	.m0_burstcount   (a2065_mem_burstcount),
 	.m0_read         (a2065_mem_read),
@@ -891,6 +917,18 @@ a2065_ddram_arbiter dsnd_arb
 	.m0_byteenable   (a2065_mem_byteenable),
 	.m0_write        (a2065_mem_write),
 	.m0_waitrequest  (a2065_mem_waitrequest),
+`endif
+`else
+	.m0_address      (a2065_mem_address),
+	.m0_burstcount   (a2065_mem_burstcount),
+	.m0_read         (a2065_mem_read),
+	.m0_readdata     (a2065_mem_readdata),
+	.m0_readdatavalid(a2065_mem_readdatavalid),
+	.m0_writedata    (a2065_mem_writedata),
+	.m0_byteenable   (a2065_mem_byteenable),
+	.m0_write        (a2065_mem_write),
+	.m0_waitrequest  (a2065_mem_waitrequest),
+`endif
 
 	.m1_address      (dsnd_addr),
 	.m1_burstcount   (8'd1),
@@ -1287,6 +1325,12 @@ minimig minimig
 `ifdef MISTER_DE25
 	._cpu_reset   (cpu_rst_mm       ), // M68K reset, before the DDRAM2 hold
 	.cram_hold    (cram_hold        ),
+	.feed_own     (feed_own         ),
+	.feed_ena     (feed_ena         ),
+	.feed_strobe  (feed_strobe      ),
+	.feed_din     (feed_din         ),
+	.feed_wait    (feed_wait        ),
+	.feed_hlt     (feed_hlt         ),
 `else
 	._cpu_reset   (cpu_rst          ), // M68K reset
 `endif
@@ -2054,5 +2098,39 @@ end
 assign AUDIO_S = 1;
 assign AUDIO_L = out_l;
 assign AUDIO_R = out_r;
+
+`ifdef MISTER_DE25
+// MISTER_DE25: build 2's LW roles (de25/BUILD2.md, de25/BUILD3.md): the STAGE copier on the WORDS block
+`ifdef MISTER_LW_WORDS
+wire [31:0] stg_done;
+minimig_stage stage
+(
+	.clk(clk_sys), .reset(reset_d),
+	.bell(LW_WORDS_WE && LW_WORDS_WI == 4'd0), .bell_d(LW_WORDS_WD),
+	.hlt(feed_hlt), .done(stg_done),
+	.uio(io_uio), .own(feed_own), .ena(feed_ena), .strobe(feed_strobe), .din(feed_din), .wait_in(feed_wait),
+	.dclk(clk_114), .d_addr(stg_addr), .d_read(stg_read), .d_rdata(stg_rdata), .d_valid(stg_valid),
+	.d_wait(stg_wait)
+);
+// role 0 {StageDoorbell} write, 1 {StageDone}, 2 {StageBase}, 3 {StageSize}
+assign LW_WORDS_ROLE = {32'h0000_0007, 32'h0000_0006, 32'h0000_0005, 32'h0100_0004};
+assign LW_WORDS_RD   = {32'h0030_0000, 32'h27C0_0000, stg_done, 32'd0};
+assign a2065_mem_readdata      = 64'd0;
+assign a2065_mem_readdatavalid = 1'b0;
+assign a2065_mem_waitrequest   = 1'b1;
+`else
+assign {feed_own, feed_ena, feed_strobe, feed_din} = 11'd0;
+`endif
+`ifdef MISTER_LW_KBM
+minimig_lw_kbm lw_kbm
+(
+	.clk(clk_sys), .reset(reset_d), .pad(HPS_BUS[94:46]),
+	.ev(lw_ev), .ev_d(lw_ev_d), .ev_ack(lw_ev_ack), .drops()
+);
+`else
+assign lw_ev   = 1'b0;
+assign lw_ev_d = 11'd0;
+`endif
+`endif
 
 endmodule

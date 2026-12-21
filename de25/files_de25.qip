@@ -6,6 +6,9 @@
 set_global_assignment -name SOURCE_FILE de25/rtl/minimig_ddr_map.vh
 set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/pll.sv
 set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_ddr_win.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_stage.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_lw_kbm.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/minimig_uio_feed.sv
 set_global_assignment -name VHDL_FILE rtl/tg68k/TG68K_ALU.vhd -library work
 set_global_assignment -name VHDL_FILE rtl/tg68k/TG68K_Pack.vhd -library work
 set_global_assignment -name VHDL_FILE rtl/tg68k/TG68K_MMU030.vhd -library work
