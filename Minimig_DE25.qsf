@@ -31,11 +31,16 @@ set_global_assignment -name SOURCE_TCL_SCRIPT_FILE de25/de25_pins.tcl
 set_global_assignment -name VERILOG_MACRO "MISTER_DE25=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_LW=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_LW_PAD=1"
-# OCRAM tiers: OSD and status/info events. No FIO/UIO until the framework's FR2 mask exists: today's Main
-# sends select-1 frames to any core that advertises it, and those reach paula_floppy (de25/ROUTEA-NOTES.md, MR12)
+# OCRAM tiers: OSD, status/info events, and the FIO/UIO ring 1 with the FR2 select mask: selects 0, 2, 3, never
+# select 1 (Minimig's floppy), C_K[9] 0x000D0005; ring 1 log2 13 at 0x7000 (de25/MAIN-OCRAM-CONTRACT.md)
 set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_OSD=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_EVT=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_FIO=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_FIO_GAP=5"
+set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_FIO_RING=13"
+set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_UIO=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_FIO_SELS=13"
 # Video, audio and DDR; the Si5332 trim of V16 (route A)
 set_global_assignment -name VERILOG_MACRO "MISTER_DE25_VIDEO=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_DE25_SI5332=1"
@@ -63,8 +68,10 @@ set_global_assignment -name VERILOG_MACRO "MISTER_DE25_UP=1"
 set_global_assignment -name IP_FILE de25/ip/de25_pll_up.ip
 set_global_assignment -name IP_FILE de25/ip/de25_pll_vid.ip
 set_global_assignment -name IP_FILE de25/ip_core/mm_clkmux.ip
-# Fast RAM on the fabric-side LPDDR4 (de25/SPEC.md 4.3)
+# Fast RAM on the fabric-side LPDDR4 (de25/SPEC.md 4.3); the core holds the 68k and Paula during calibration
+# itself so the link and Kickstart uploads run meanwhile (SELF_HOLD, de25/ROUTEA-NOTES.md, MR3)
 set_global_assignment -name VERILOG_MACRO "MISTER_DE25_DDRAM2=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_DE25_DDRAM2_SELF_HOLD=1"
 set_global_assignment -name IP_FILE de25/ip/de25_emif_b.ip
 set_global_assignment -name SOURCE_TCL_SCRIPT_FILE de25/de25_lp4b_pins.tcl
 # Sites, build 1 (de25/SPEC.md 2.3; the memory's controller takes IOPLL_X63_Y0_N84 by itself)
