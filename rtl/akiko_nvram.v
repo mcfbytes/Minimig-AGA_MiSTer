@@ -1,7 +1,11 @@
 
 module akiko_nvram
 #(
+`ifdef MISTER_DE25
+	parameter INIT_FILE = "rtl/init/nvram_init.hex" // MISTER_DE25: de25/rtl/bram_a5.sv reads $readmemh
+`else
 	parameter INIT_FILE = "rtl/init/nvram_init.mif"
+`endif
 )
 (
 	input  wire        clk,
