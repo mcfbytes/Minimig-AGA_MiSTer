@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Gate G1's file list (de25/probe/README.md): mktree.sh puts it in place of de25/files_de25.qip in a scratch tree.
+set_global_assignment -name SYSTEMVERILOG_FILE de25/rtl/pll.sv
+set_global_assignment -name SYSTEMVERILOG_FILE de25/probe/g1_emu.sv
+set_global_assignment -name SDC_FILE Minimig_DE25.sdc
