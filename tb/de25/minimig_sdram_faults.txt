@@ -1,0 +1,9 @@
+# name|sed expression on de25/rtl/sdram_ctrl_a5.v (each must make tb/de25/minimig_sdram.sh fail)
+trcd2|s/^\t\t\t3 : if(slot_type != IDLE) begin/\t\t\t2 : if(slot_type != IDLE) begin/
+ap_first_beat|s/sd_addr         <= {~a_wr2, casaddr}; \/\/ AUTO PRECHARGE/sd_addr         <= {1'b1, casaddr};/
+no_ap|s/sd_addr         <= {~a_wr2, casaddr}; \/\/ AUTO PRECHARGE/sd_addr         <= {1'b0, casaddr};/
+cl2|s/13'b0001000110010; \/\/ CL=3/13'b0001000100010; \/\/ CL=2/
+cap8|s/parameter \[3:0\] CAP = 4'd7/parameter [3:0] CAP = 4'd8/
+accept_parked|s/wire        chip_req = (~chipDMA | ~chipRW) \& ~hold;/wire        chip_req = (~chipDMA | ~chipRW);/
+precharge_parked|s/else if(quiesce_s\[1\] \& ~parked) begin/else if(quiesce_s[1]) begin/
+refresh_parked|s/else if(\&rcnt \& ~quiesce_s\[1\]) begin/else if(\&rcnt) begin/
