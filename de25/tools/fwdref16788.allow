@@ -15,3 +15,5 @@ toccata.sv cap.rd
 MiSTerFloppyPLL.v leadlag[1]
 # drive_sounds.v: ph only adds 44100 and subtracts 113456540, both multiples of 4, so its low bits stay 0
 drive_sounds.v ph[1]
+# de25/tester/mm_sdt.sv (the SDRAM tester): DDRAM2 reads step by 8 bytes, so the address's low bits keep their 0
+mm_sdt.sv da[2]
