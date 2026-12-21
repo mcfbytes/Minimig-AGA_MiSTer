@@ -22,6 +22,8 @@ if [ -z "${DE25_TB_INNER:-}" ]; then
 	# shellcheck disable=SC2086
 	git archive "$BASE" Minimig.sv hps_ext.v rtl $files | tar -x -C "$B"
 	cp -R sys "$B/sys"
+	# a build's generated build_id.v (git-ignored) must reach both sides, or its date is a false delta
+	[ -f build_id.v ] && cp build_id.v "$B/build_id.v"
 	echo "$files" > "$B/.files"
 	if ! command -v iverilog >/dev/null; then
 		[ -n "${DE25_TB_IMAGE:-}" ] || { echo "tb/de25/minimig_de10_same.sh: needs iverilog, or DE25_TB_IMAGE" >&2; exit 2; }
