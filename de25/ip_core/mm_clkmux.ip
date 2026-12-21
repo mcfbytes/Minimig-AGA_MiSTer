@@ -17,53 +17,6 @@ Altera and sold by Altera or its authorized distributors.-->
   <ipxact:version>2.0.1</ipxact:version>
   <ipxact:busInterfaces>
     <ipxact:busInterface>
-      <ipxact:name>ena</ipxact:name>
-      <ipxact:busType vendor="intel" library="intel" name="conduit" version="26.3"></ipxact:busType>
-      <ipxact:abstractionTypes>
-        <ipxact:abstractionType>
-          <ipxact:abstractionRef vendor="intel" library="intel" name="conduit" version="26.3"></ipxact:abstractionRef>
-          <ipxact:portMaps>
-            <ipxact:portMap>
-              <ipxact:logicalPort>
-                <ipxact:name>export</ipxact:name>
-              </ipxact:logicalPort>
-              <ipxact:physicalPort>
-                <ipxact:name>ena</ipxact:name>
-              </ipxact:physicalPort>
-            </ipxact:portMap>
-          </ipxact:portMaps>
-        </ipxact:abstractionType>
-      </ipxact:abstractionTypes>
-      <ipxact:slave></ipxact:slave>
-      <ipxact:parameters>
-        <ipxact:parameter parameterId="associatedClock" type="string">
-          <ipxact:name>associatedClock</ipxact:name>
-          <ipxact:displayName>associatedClock</ipxact:displayName>
-          <ipxact:value></ipxact:value>
-        </ipxact:parameter>
-        <ipxact:parameter parameterId="associatedReset" type="string">
-          <ipxact:name>associatedReset</ipxact:name>
-          <ipxact:displayName>associatedReset</ipxact:displayName>
-          <ipxact:value></ipxact:value>
-        </ipxact:parameter>
-        <ipxact:parameter parameterId="prSafe" type="bit">
-          <ipxact:name>prSafe</ipxact:name>
-          <ipxact:displayName>Partial Reconfiguration Safe</ipxact:displayName>
-          <ipxact:value>false</ipxact:value>
-        </ipxact:parameter>
-      </ipxact:parameters>
-      <ipxact:vendorExtensions>
-        <altera:altera_assignments>
-          <ipxact:parameters>
-            <ipxact:parameter parameterId="ui.blockdiagram.direction" type="string">
-              <ipxact:name>ui.blockdiagram.direction</ipxact:name>
-              <ipxact:value>input</ipxact:value>
-            </ipxact:parameter>
-          </ipxact:parameters>
-        </altera:altera_assignments>
-      </ipxact:vendorExtensions>
-    </ipxact:busInterface>
-    <ipxact:busInterface>
       <ipxact:name>inclk0x</ipxact:name>
       <ipxact:busType vendor="intel" library="intel" name="clock" version="26.3"></ipxact:busType>
       <ipxact:abstractionTypes>
@@ -281,18 +234,6 @@ Altera and sold by Altera or its authorized distributors.-->
     </ipxact:instantiations>
     <ipxact:ports>
       <ipxact:port>
-        <ipxact:name>ena</ipxact:name>
-        <ipxact:wire>
-          <ipxact:direction>in</ipxact:direction>
-          <ipxact:wireTypeDefs>
-            <ipxact:wireTypeDef>
-              <ipxact:typeName>STD_LOGIC</ipxact:typeName>
-              <ipxact:viewRef>QUARTUS_SYNTH</ipxact:viewRef>
-            </ipxact:wireTypeDef>
-          </ipxact:wireTypeDefs>
-        </ipxact:wire>
-      </ipxact:port>
-      <ipxact:port>
         <ipxact:name>inclk0x</ipxact:name>
         <ipxact:wire>
           <ipxact:direction>in</ipxact:direction>
@@ -369,12 +310,12 @@ Altera and sold by Altera or its authorized distributors.-->
         <ipxact:parameter parameterId="ENABLE" type="bit">
           <ipxact:name>ENABLE</ipxact:name>
           <ipxact:displayName>Clock Enable</ipxact:displayName>
-          <ipxact:value>true</ipxact:value>
+          <ipxact:value>false</ipxact:value>
         </ipxact:parameter>
         <ipxact:parameter parameterId="ENABLE_TYPE" type="int">
           <ipxact:name>ENABLE_TYPE</ipxact:name>
           <ipxact:displayName>Clock Enable Type</ipxact:displayName>
-          <ipxact:value>1</ipxact:value>
+          <ipxact:value>2</ipxact:value>
         </ipxact:parameter>
         <ipxact:parameter parameterId="ENABLE_REGISTER_TYPE" type="int">
           <ipxact:name>ENABLE_REGISTER_TYPE</ipxact:name>
@@ -479,9 +420,6 @@ Altera and sold by Altera or its authorized distributors.-->
     <altera:altera_interface_boundary>
       <altera:interface_mapping altera:name="clkselect" altera:internal="mm_clkmux.clkselect" altera:type="conduit" altera:dir="end">
         <altera:port_mapping altera:name="clkselect" altera:internal="clkselect"></altera:port_mapping>
-      </altera:interface_mapping>
-      <altera:interface_mapping altera:name="ena" altera:internal="mm_clkmux.ena" altera:type="conduit" altera:dir="end">
-        <altera:port_mapping altera:name="ena" altera:internal="ena"></altera:port_mapping>
       </altera:interface_mapping>
       <altera:interface_mapping altera:name="inclk0x" altera:internal="mm_clkmux.inclk0x" altera:type="clock" altera:dir="end">
         <altera:port_mapping altera:name="inclk0x" altera:internal="inclk0x"></altera:port_mapping>

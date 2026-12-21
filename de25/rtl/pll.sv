@@ -62,15 +62,15 @@ de25_pll_vid  pll_vid (.refclk(refclk_ntsc), .rst(rst_ntsc), .outclk_0(n0), .out
 `endif
 
 reg sel = 1'b0, ena = 1'b0;
-mm_clkmux mux_114(.inclk0x(p0), .inclk1x(n0), .clkselect(sel), .ena(ena), .outclk(outclk_0));
-mm_clkmux mux_sys(.inclk0x(p1), .inclk1x(n1), .clkselect(sel), .ena(ena), .outclk(outclk_1));
+mm_clkmux mux_114(.inclk0x(p0), .inclk1x(n0), .clkselect(sel), .outclk(outclk_0));
+mm_clkmux mux_sys(.inclk0x(p1), .inclk1x(n1), .clkselect(sel), .outclk(outclk_1));
 `ifdef MINIMIG_DE25_S0
 assign outclk_2 = 1'b0;
 `else
-mm_clkmux mux_sdr(.inclk0x(p2), .inclk1x(n2), .clkselect(sel), .ena(ena), .outclk(outclk_2));
+mm_clkmux mux_sdr(.inclk0x(p2), .inclk1x(n2), .clkselect(sel), .outclk(outclk_2));
 `endif
 
-// a slow toggle in each output domain, seen on clk_fab: stopped after 64 quiet cycles, running on a change
+// a slow toggle in each output domain, seen on clk_fab: running once each toggles again
 reg [3:0] t0 = 4'd0, t1 = 4'd0, t2 = 4'd0;
 always @(posedge outclk_0) t0 <= t0 + 4'd1;
 always @(posedge outclk_1) t1 <= t1 + 4'd1;
@@ -95,10 +95,8 @@ always @(posedge clk_fab) begin
 	s_want <= {s_want[1:0], ntsc};
 end
 `ifdef MINIMIG_DE25_S0
-wire stopped = &q0 & &q1;
 wire running = ~|q0[5:4] & ~|q1[5:4];
 `else
-wire stopped = &q0 & &q1 & &q2;
 wire running = ~|q0[5:4] & ~|q1[5:4] & ~|q2[5:4];
 `endif
 
@@ -124,8 +122,8 @@ always @(posedge clk_fab) begin
 				tgt <= want; quiesce <= 1'b1; st <= ST_DRAIN;
 			end
 		end
-		ST_DRAIN: if (s_park[1] & s_idle[1]) begin ena <= 1'b0; st <= ST_STOP; end
-		ST_STOP:  if (stopped) begin sel <= tgt; cnt <= 7'd0; st <= ST_SEL; end
+		// the selectors have no enable (G1, de25/ROUTEA-NOTES.md): each glitch-free selector stops low and restarts
+		ST_DRAIN: if (s_park[1] & s_idle[1]) begin ena <= 1'b0; sel <= tgt; cnt <= 7'd0; st <= ST_SEL; end
 		ST_SEL:   if (&cnt) begin ena <= 1'b1; st <= ST_RUN; end
 		ST_RUN:   if (running) begin cnt <= 7'd0; st <= ST_HOLD; end
 		ST_HOLD:  if (&cnt) begin quiesce <= 1'b0; st <= ST_IDLE; end
