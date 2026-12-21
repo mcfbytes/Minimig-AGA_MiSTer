@@ -21,6 +21,13 @@ assign bus[381:377] = 5'd0;
 wire        we;
 wire  [3:0] wi;
 wire [31:0] wd;
+// the extent StageBase and StageSize read: the DE25's, or with MM_TB_DE10 the DE10 map's
+`ifdef MM_TB_DE10
+`include "de10/rtl/minimig_ddr_map.vh"
+localparam [31:0] STG_BASE = `MM_DE10_STAGE_BASE, STG_SIZE = `MM_DE10_STAGE_SIZE;
+`else
+localparam [31:0] STG_BASE = 32'h27C0_0000, STG_SIZE = 32'h0030_0000;
+`endif
 `ifdef B3
 // Minimig.sv's role table, read words and DiskStanding strobe, on the window's nets
 wire [32*N-1:0] LW_WORDS_ROLE, LW_WORDS_RD;
@@ -111,8 +118,8 @@ task automatic b3_words; integer q, p0; begin
 	chk(WB + 21'h94, 32'h0000_8123, "DiskFifo AmigaFloppy");
 	chk(WB + 21'h98, 32'h0000_0000, "DiskStanding (a write role) reads 0");
 	chk(WB + 21'h9C, 32'h0000_A5C3, "DiskRequest Ide");
-	chk(WB + 21'h88, 32'h27C0_0000, "StageBase beside the disk roles");
-	chk(WB + 21'h8C, 32'h0030_0000, "StageSize beside the disk roles");
+	chk(WB + 21'h88, STG_BASE, "StageBase beside the disk roles");
+	chk(WB + 21'h8C, STG_SIZE, "StageSize beside the disk roles");
 	chk(WB + 21'hA0, 32'd0, "past the roles");
 	p0 = nst;
 	st32(WB + 21'h98, 32'hFFFF_1003, 4'hF);
@@ -160,8 +167,8 @@ initial begin
 	repeat (60) @(posedge clk);
 	chk(WB + 21'h80, 32'd0, "the doorbell (a write role) reads 0");
 	chk(WB + 21'h84, 32'h0000_0000, "DONE");
-	chk(WB + 21'h88, 32'h27C0_0000, "StageBase");
-	chk(WB + 21'h8C, 32'h0030_0000, "StageSize");
+	chk(WB + 21'h88, STG_BASE, "StageBase");
+	chk(WB + 21'h8C, STG_SIZE, "StageSize");
 	chk(WB + 21'h80 + 4 * N, 32'd0, "past the roles");
 	chk(W + 21'h01100, 32'hDEADBEEF, "outside the block");
 	// DONE changes on clk_sys: the mirror follows within a sweep, and reads cause no store

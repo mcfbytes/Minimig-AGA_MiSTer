@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Amiga KBM adapter (minimig_kbm_tb.sv): PAD key and mouse stores through lw_pad, minimig_lw_kbm and hps_ext must
-# give userio the link's own event trace and mouse sums; then planted faults, each of which must fail.
+# give userio the link's own event trace and mouse sums; the DE10 arm (no MISTER_DE25); then planted faults, each of
+# which must fail.
 # usage: tb/de25/minimig_kbm.sh   env: DE25_TB_OUT, DE25_TB_IMAGE (default de25-tb-iv:local)
 set -eu
 cd "$(dirname "$0")/../.."
@@ -11,14 +12,16 @@ run() {
 	if command -v iverilog >/dev/null 2>&1; then sh -c "$1"
 	else docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" "${DE25_TB_IMAGE:-de25-tb-iv:local}" sh -c "$1"; fi
 }
-DEFS="-DMISTER_DE25 -DMISTER_LW -DMISTER_LW_PAD -DMISTER_LW_KBM"
+DEFS="-DMISTER_LW -DMISTER_LW_PAD -DMISTER_LW_KBM"
 bench() { # NAME KBM_FILE HPS_EXT_FILE
-	run "iverilog -g2012 $DEFS -o $out/$1.vvp -s minimig_kbm_tb tb/de25/minimig_kbm_tb.sv $2 $3 sys/lw_pad.sv sys/lw_cdc.sv rtl/userio.v rtl/amiga_clk.v 2>&1 | grep -v 'sorry: constant selects\|warning: Port\|Padding\|timescale\|lifetime' | head -20; vvp -n $out/$1.vvp | tail -16" > "$out/$1.log" 2>&1
+	run "iverilog -g2012 ${BD--DMISTER_DE25} $DEFS -o $out/$1.vvp -s minimig_kbm_tb tb/de25/minimig_kbm_tb.sv $2 $3 sys/lw_pad.sv sys/lw_cdc.sv rtl/userio.v rtl/amiga_clk.v 2>&1 | grep -v 'sorry: constant selects\|warning: Port\|Padding\|timescale\|lifetime' | head -20; vvp -n $out/$1.vvp | tail -16" > "$out/$1.log" 2>&1
 	grep -q '^PASS ' "$out/$1.log"
 }
 fail=0
 if bench base de25/rtl/minimig_lw_kbm.sv hps_ext.v; then sed 's/^/base: /' "$out/base.log" | grep -v 'finish called'
 else sed 's/^/base: /' "$out/base.log"; fail=1; fi
+if BD= bench de10 de25/rtl/minimig_lw_kbm.sv hps_ext.v; then sed 's/^/de10: /' "$out/de10.log" | grep -v 'finish called'
+else sed 's/^/de10: /' "$out/de10.log"; fail=1; fi
 n=0
 fault() { # NAME FILE SED
 	m="$out/$1.$(basename "$2")"

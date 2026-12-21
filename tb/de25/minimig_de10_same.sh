@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Minimig core's DE10 text: tb/de25/de10_same.sh (the framework's) narrowed to the core's own files. Every Verilog
-# file this branch changed outside de25/, sys/ and tb/ (Minimig.sv, hps_ext.v, rtl/) is compared with the base by tb/offstate.sh's
+# file this branch changed outside de25/, de10/, sys/ and tb/ (Minimig.sv, hps_ext.v, rtl/) is compared with the base by tb/offstate.sh's
 # method (iverilog -E, its tokenizer; comments and whitespace aside), preprocessed with MISTER_DE25 undefined, under
 # every macro set built from the names either revision tests: none, each alone, all, and all but each. sys/ is the
 # framework's (tb/offstate.sh and its own de10_same.sh show its DE10 text); this tree's sys/ is copied beside the
@@ -16,7 +16,7 @@ BASE=${1:-375e344}
 O=${DE25_TB_OUT:-tb/out/de25}
 B="$O/base-$BASE"
 if [ -z "${DE25_TB_INNER:-}" ]; then
-	files=$(git diff --name-only "$BASE" -- '*.v' '*.sv' '*.vh' ':!de25' ':!sys' ':!tb')
+	files=$(git diff --name-only "$BASE" -- '*.v' '*.sv' '*.vh' ':!de25' ':!de10' ':!sys' ':!tb')
 	rm -rf "$B" && mkdir -p "$B"
 	# the core's files at the base (an `include in rtl/ resolves there), beside this tree's sys/ (the framework's)
 	# shellcheck disable=SC2086

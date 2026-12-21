@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The floppy on WORDS and ring 1 (minimig_fdd_tb.sv, de25/BUILD3.md 3-5) at GAP 4-7, and {DiskRequest, Ide} with the
-# 0x64 tag's sink gate (minimig_ide63_tb.sv); then planted faults, each of which must fail.
+# 0x64 tag's sink gate (minimig_ide63_tb.sv); the DE10 arm (MISTER_LW without MISTER_DE25, as Minimig_LWO.qsf builds
+# it) at GAP 5; then planted faults, each of which must fail.
 # usage: tb/de25/minimig_fdd.sh   env: DE25_TB_OUT, DE25_TB_IMAGE (default de25-tb-iv:local)
 set -eu
 cd "$(dirname "$0")/../.."
@@ -14,11 +15,11 @@ run() {
 FLOPPY="rtl/paula_floppy_fifo.v rtl/MiSTerFloppyPLL.v rtl/MiSTerFloppyFifo.v rtl/MiSTerFloppySHUGART.v rtl/MiSTerFloppyi2c.v rtl/MiSTerFloppyRAWIO.v rtl/MiSTerFloppyVirtualFluxDrive.v"
 Q="grep -v 'sorry: constant selects\|warning: Port\|Padding\|timescale\|explicit lifetime\|MiSTerFloppyi2c' | head -20"
 fdd() { # NAME PAULA_FLOPPY TRK ARGS
-	run "iverilog -g2012 -DMISTER_DE25 $4 -o $out/$1.vvp -s minimig_fdd_tb tb/de25/minimig_fdd_tb.sv $2 $3 $FLOPPY 2>&1 | $Q; vvp -n $out/$1.vvp | grep -v '^Warning\|^VCD\|finish called' | tail -18" > "$out/$1.log" 2>&1
+	run "iverilog -g2012 ${BD:--DMISTER_DE25 -DMISTER_LW} $4 -o $out/$1.vvp -s minimig_fdd_tb tb/de25/minimig_fdd_tb.sv $2 $3 $FLOPPY 2>&1 | $Q; vvp -n $out/$1.vvp | grep -v '^Warning\|^VCD\|finish called' | tail -18" > "$out/$1.log" 2>&1
 	grep -q '^PASS ' "$out/$1.log"
 }
 ide() { # NAME HPS_EXT
-	run "iverilog -g2012 -DMISTER_DE25 -o $out/$1.vvp -s minimig_ide63_tb tb/de25/minimig_ide63_tb.sv $2 2>&1 | $Q; vvp -n $out/$1.vvp | grep -v '^Warning\|^VCD\|finish called' | tail -10" > "$out/$1.log" 2>&1
+	run "iverilog -g2012 ${BD:--DMISTER_DE25 -DMISTER_LW} -o $out/$1.vvp -s minimig_ide63_tb tb/de25/minimig_ide63_tb.sv $2 2>&1 | $Q; vvp -n $out/$1.vvp | grep -v '^Warning\|^VCD\|finish called' | tail -10" > "$out/$1.log" 2>&1
 	grep -q '^PASS ' "$out/$1.log"
 }
 fail=0
@@ -27,6 +28,10 @@ for g in 4 5 6 7; do
 	else sed "s/^/gap$g: /" "$out/gap$g.log"; fail=1; fi
 done
 if ide ide hps_ext.v; then sed "s/^/ide: /" "$out/ide.log"; else sed "s/^/ide: /" "$out/ide.log"; fail=1; fi
+if BD=-DMISTER_LW fdd de10_gap5 rtl/paula_floppy.v de25/rtl/minimig_fdd_trk.sv "-P minimig_fdd_tb.GAP=5 -P minimig_fdd_tb.SEED=5"
+then sed "s/^/de10 gap5: /" "$out/de10_gap5.log"; else sed "s/^/de10 gap5: /" "$out/de10_gap5.log"; fail=1; fi
+if BD=-DMISTER_LW ide de10_ide hps_ext.v; then sed "s/^/de10 ide: /" "$out/de10_ide.log"
+else sed "s/^/de10 ide: /" "$out/de10_ide.log"; fail=1; fi
 n=0
 fault() { # NAME FILE SED
 	f=$2; m="$out/$1.$(basename "$f")"

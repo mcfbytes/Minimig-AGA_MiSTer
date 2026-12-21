@@ -1,11 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The DE10 text of sys/ against Template_MiSTer lw-ocram-framework, token streams under every macro set (de10/README.md).
-# usage: tb/de10/lwo_sys_same.sh TEMPLATE_CLONE [REV]   (REV default 2b8a830); env DE10_TB_OUT, DE25_TB_IMAGE
+# usage: tb/de10/lwo_sys_same.sh TEMPLATE_CLONE [REV]   (REV default 45ded85); env DE10_TB_OUT, DE25_TB_IMAGE
 set -eu
 cd "$(dirname "$0")/../.."
 T=${1:?usage: tb/de10/lwo_sys_same.sh TEMPLATE_CLONE [REV]}
-REV=${2:-2b8a830}
+REV=${2:-45ded85}
 O=${DE10_TB_OUT:-tb/out/de10}
 B="$O/fw-$REV"
 if [ -z "${DE10_TB_INNER:-}" ]; then

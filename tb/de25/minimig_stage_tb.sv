@@ -6,7 +6,12 @@ module minimig_stage_tb;
 parameter integer SEED = 1;
 parameter integer VERBOSE = 0;
 localparam [31:0] SIZE = 32'h0001_0000;          // a small extent: every check is relative to SIZE
+`ifdef MM_TB_DE10
+`include "de10/rtl/minimig_ddr_map.vh"
+localparam [28:0] BASE_W = `MM_DE10_STAGE_W;     // the DE10 LWO extent (MM_TB_DE10: Minimig.sv's DE10 arm)
+`else
 localparam [28:0] BASE_W = 29'h04F8_0000;
+`endif
 
 integer seed = SEED;
 reg clk114 = 0, clk = 0;
@@ -80,9 +85,47 @@ wire [63:0] s_writedata;
 reg  [63:0] s_readdata = 0;
 reg         s_readdatavalid = 0, s_wr_rand = 1;
 wire        s_waitrequest;
+`ifdef MM_TB_DE10
+// the DE10 arm: the A2065's port (a card reader, priority) and the copier share stg_arb ahead of the arbiter
+reg  [28:0] k_addr = 0;
+reg         k_read = 0;
+wire [63:0] k_rdata, g_readdata;
+wire        k_valid, k_wait, g_read, g_write, g_readdatavalid, g_waitrequest;
+wire [28:0] g_address;
+wire  [7:0] g_burstcount, g_byteenable;
+wire [63:0] g_writedata;
+a2065_ddram_arbiter stg_arb(.clk(clk114), .rst(rst),
+	.m0_address(k_addr), .m0_burstcount(8'd1), .m0_read(k_read), .m0_readdata(k_rdata), .m0_readdatavalid(k_valid),
+	.m0_writedata(64'd0), .m0_byteenable(8'hFF), .m0_write(1'b0), .m0_waitrequest(k_wait),
+	.m1_address(c_addr), .m1_burstcount(8'd1), .m1_read(c_read), .m1_readdata(c_rdata), .m1_readdatavalid(c_valid),
+	.m1_writedata(64'd0), .m1_byteenable(8'hFF), .m1_write(1'b0), .m1_waitrequest(c_wait),
+	.s_address(g_address), .s_burstcount(g_burstcount), .s_read(g_read), .s_readdata(g_readdata),
+	.s_readdatavalid(g_readdatavalid), .s_writedata(g_writedata), .s_byteenable(g_byteenable), .s_write(g_write),
+	.s_waitrequest(g_waitrequest));
+integer k_n = 0;
+reg [28:0] k_last = 0;
+reg        k_pend = 0;         // the card is held in reset with the arbiters, as in Minimig.sv: no read across one
+always @(posedge clk114) begin
+	if (rst) begin k_read <= 1'b0; k_pend <= 1'b0; end
+	else if (k_read && !k_wait) begin k_read <= 1'b0; k_last <= k_addr; k_pend <= 1'b1; end
+	else if (!k_read && !k_pend && ($random(seed) & 127) == 0) begin
+		k_addr <= 29'h03FE_0000 + ($random(seed) & 255); k_read <= 1'b1;
+	end
+	if (k_valid && !rst) begin
+		k_n = k_n + 1; k_pend <= 1'b0;
+		if (!k_pend) fail("the card's reader got a word it did not ask for");
+		else if (k_rdata !== {k_last, 3'b101, k_last, 3'b011}) fail("the card's reader got another master's word");
+	end
+end
+a2065_ddram_arbiter arb(.clk(clk114), .rst(rst),
+	.m0_address(g_address), .m0_burstcount(g_burstcount), .m0_read(g_read), .m0_readdata(g_readdata),
+	.m0_readdatavalid(g_readdatavalid), .m0_writedata(g_writedata), .m0_byteenable(g_byteenable), .m0_write(g_write),
+	.m0_waitrequest(g_waitrequest),
+`else
 a2065_ddram_arbiter arb(.clk(clk114), .rst(rst),
 	.m0_address(c_addr), .m0_burstcount(8'd1), .m0_read(c_read), .m0_readdata(c_rdata), .m0_readdatavalid(c_valid),
 	.m0_writedata(64'd0), .m0_byteenable(8'hFF), .m0_write(1'b0), .m0_waitrequest(c_wait),
+`endif
 	.m1_address(o_addr), .m1_burstcount(8'd1), .m1_read(o_read), .m1_readdata(o_rdata), .m1_readdatavalid(o_valid),
 	.m1_writedata(64'd0), .m1_byteenable(8'hFF), .m1_write(1'b0), .m1_waitrequest(o_wait),
 	.s_address(s_address), .s_burstcount(s_burstcount), .s_read(s_read), .s_readdata(s_readdata),
@@ -296,6 +339,10 @@ initial begin
 	if (outside) fail($sformatf("%0d copier reads outside the extent", outside));
 	$display("minimig_stage: %0d runs, %0d host writes, %0d second-reader words, Busy seen %0d cycles", runs, nw, o_n,
 		busy_seen);
+`ifdef MM_TB_DE10
+	$display("minimig_stage: DE10 arm, extent word %h, %0d card-reader words", BASE_W, k_n);
+	if (k_n <= 10) fail("the card's reader starved");
+`endif
 	if (errors == 0 && busy_seen > 0 && o_n > 10) $display("PASS minimig_stage");
 	else $display("FAILED minimig_stage: %0d errors", errors);
 	$finish;
