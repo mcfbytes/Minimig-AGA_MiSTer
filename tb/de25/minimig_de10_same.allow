@@ -3,7 +3,7 @@
 Minimig.sv|MISTER_LW|DE10-LWO|f8270ae|owner 2026-12-21|the DE10 LWO arms: CONF_STR gains the AXI window token ahead of the UART field and hps_io takes the 384-bit HPS_BUS, under `elsif MISTER_LW after the MISTER_DE25 arm; no macro (stock) and the DE25 sets are unchanged; bench: tb/de10/lwo_sys_same.sh and the Minimig_LWO fit
 # PROPOSED, not signed: builds 2 and 3 on the DE10 LWO revision (eb8ddeb). Each file differs only in its MISTER_LW
 # sets ([MISTER_LW], [all]); stock and every set without MISTER_LW match. Uncomment with the owner's signoff.
-#hps_ext.v|MISTER_LW|DE10-LWO-B3|eb8ddeb||the LW KBM event ports and {DiskRequest, Ide}'s mirror, and the 0x64 tag's sink gate, from MISTER_DE25 to MISTER_LW (every DE25 qsf sets it); bench: tb/de25/minimig_kbm.sh, minimig_fdd.sh (DE10 arms)
-#rtl/minimig.v|MISTER_LW|DE10-LWO-B3|eb8ddeb||the copier's userio feed and the floppy's WORDS ports, from MISTER_DE25 to MISTER_LW; bench: tb/de25/minimig_stage.sh, minimig_fdd.sh (DE10 arms)
-#rtl/paula.v|MISTER_LW|DE10-LWO-B3|eb8ddeb||the floppy's WORDS and track-opcode ports passed through, from MISTER_DE25 to MISTER_LW; bench: tb/de25/minimig_fdd.sh (DE10 arm)
-#rtl/paula_floppy.v|MISTER_LW|DE10-LWO-B3|eb8ddeb||the track opcode, the DiskStanding store and the role mirrors, from MISTER_DE25 to MISTER_LW; bench: tb/de25/minimig_fdd.sh (DE10 arm)
+hps_ext.v|MISTER_LW|DE10-LWO-B3|eb8ddeb|owner 2026-12-21|the LW KBM event ports and {DiskRequest, Ide}'s mirror, and the 0x64 tag's sink gate, from MISTER_DE25 to MISTER_LW (every DE25 qsf sets it); bench: tb/de25/minimig_kbm.sh, minimig_fdd.sh (DE10 arms)
+rtl/minimig.v|MISTER_LW|DE10-LWO-B3|eb8ddeb|owner 2026-12-21|the copier's userio feed and the floppy's WORDS ports, from MISTER_DE25 to MISTER_LW; bench: tb/de25/minimig_stage.sh, minimig_fdd.sh (DE10 arms)
+rtl/paula.v|MISTER_LW|DE10-LWO-B3|eb8ddeb|owner 2026-12-21|the floppy's WORDS and track-opcode ports passed through, from MISTER_DE25 to MISTER_LW; bench: tb/de25/minimig_fdd.sh (DE10 arm)
+rtl/paula_floppy.v|MISTER_LW|DE10-LWO-B3|eb8ddeb|owner 2026-12-21|the track opcode, the DiskStanding store and the role mirrors, from MISTER_DE25 to MISTER_LW; bench: tb/de25/minimig_fdd.sh (DE10 arm)
