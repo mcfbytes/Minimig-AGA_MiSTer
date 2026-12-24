@@ -961,8 +961,13 @@ always @(posedge clk) begin
 		h_byteenable <= u_byteenable;
 		h_write      <= u_write;
 	end
+`ifdef MISTER_DE25
+	// not cleared by a reset: m0 counted this command, and the split in front would wait for its word for good
+	if(h_v) h_v <= d_waitrequest;
+`else
 	if(rst) h_v <= 0;
 	else if(h_v) h_v <= d_waitrequest;
+`endif
 	else h_v <= (u_read | u_write) & d_waitrequest;
 end
 
