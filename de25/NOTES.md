@@ -158,6 +158,83 @@ branch's core files give the same tokens as these under this qsf's macros.
 
 The framework requests below are all in the Template now.
 
+## Low-latency fast RAM, 2026-12-24 (not built, not run on a board)
+
+`Minimig_DE25.qsf` sets `MISTER_DE25_DDRAM2_LL`, `_FAST` and `_AP`, with `de25/ddr_fast_mhz` 266.666667 and
+`de25/emif_b_mhz` 1333.333, as the N64 port does; the core's RTL does not change for it. `Minimig_DE25_ab.qsf` has no `DDRAM2`; `de25/probe/mktree.sh
+ab` removes the two files, which `make-ip.sh` refuses without the memory. A new SDRAM tester tree inherits the options.
+
+**Who uses `DDRAM2`.** Only `rtl/ddram_ctrl.v`'s m0, through `de25_ddram_split`: the CPU's caches, stream buffers and
+write queue, and chip DMA (Akiko, CDTV). RTG, its blitter, the A2065, drive sounds and the share page are on `DDRAM`.
+
+| Point | What the core does | With `ddr_ll` |
+|---|---|---|
+| Longest read | 2 words (a cache miss); 1 for streams and chip DMA | one AXI beat, two at a line's edge |
+| 4 KiB page | a miss may cross one | two ARs; BUSY is high while the first word arrives |
+| BUSY while collecting | not read: the core and the split count `DOUT_READY` alone | audit item C13 cannot lose a word here |
+| Writes | single words with byte enables, 16 or 32 bits | merged by byte strobe; posted, as before |
+| Order | a read after a write must see it; words in order | held (the hazard table) |
+| Region switch | `clk_114` stops after `ddr_idle` | an open line waits in registers and leaves after the restart |
+
+So this core does not need the C13 fix first. C13's proposed fix is safe too: `RD` and `WE` are registers, and the split
+does not make them from BUSY. The SDRAM tester reads one word at a time and waits on `DOUT_READY` alone.
+
+**A reset in the middle of a transfer.** Only `reset_d` (the shell's `RESET`, the reset button, a PAL/NTSC switch) resets
+`ddram_ctrl` and the arbiters. The menu's reset and a Kickstart load go through `usrrst`/`cpurst` to `cpu_rst`, as the
+keyboard reset does: the CPU caches only, for some frames. The CPU's `RESET` instruction does not reach the port.
+
+- **No write burst can be cut.** Every write in the core is one word: the CPU's queue, chip DMA, the A2065, the RTG
+  blitter. So `ddr_ll` is never left waiting for beats.
+- A command waiting at `DDRAM2` survives the reset (`ram_rd`, `ram_we` clear only when BUSY is low). Words that come
+  late are counted by the split and ignored; the 68k starts frames later.
+- **One fault, in the released core too, fixed.** A CPU read of the window (RTG memory, the share page) that waited for the
+  scaler's turn on `DDRAM` was dropped by the reset (`ddram_hold`), but the split went on waiting for its word. Every
+  later fast-RAM read then hung until the core was loaded again. On the DE25 the held command now runs to its end.
+
+**Benches.** `minimig_split.sh` now also has chip DMA, 32-bit writes, sequential runs, a miss across a page and the
+clock stopped at each switch, resets at any moment, and runs again with the real `ddr_ll` and a memory that takes AXI's worst legal order.
+Two seeds and the moved map with `ddr_ll`, 20,000 CPU accesses each, some 230 or more reads across a page a run. Nine
+planted faults are caught: six in `ddram_ctrl.v`, three in `ddr_ll.sv`. A fourth `ddr_ll` fault (a write that passes an
+older read) does not show in this core's traffic; the framework's `ddr_ll.sh F` catches it.
+`minimig_mr3.sh` and `minimig_clksw.sh quick` pass; neither contains `ddr_ll`.
+
+**What the CPU waits** (`minimig_lat.sh`, simulated ns from request to `ram_ready`, NTSC). The `de10` row is a fixed delay
+fitted to ddrlat's 172 ns; the memory model is an estimate until ddrlat runs on a board with these options.
+
+| | random miss | longest | read after a write to its line | code | in sequence |
+|---|---|---|---|---|---|
+| DE10 (fitted) | 201 | 201 | 218 | 46.5 | 26 |
+| build 3 | 444 | 506 | 534 | 88.0 | 26 |
+| `_LL` | 396 | 480 | 566 | 76.0 | 26 |
+| `_LL` + `_FAST`, 1333 MHz | 280 | 358 | 394 | 55.2 | 26 |
+| the same + `_AP` (the qsf) | 274 | 358 | 394 | 55.8 | 26 |
+
+- `_AP` is worth 6 ns on random misses and costs 8 ns on misses within one 4 KiB row (267 against 259): near neutral here.
+- **What the Amiga can notice.** The CPU's fast-RAM misses are shorter than in build 3 but still about 75 ns longer than
+  the DE10's (175 ns after a write to the same line). In 68000 mode `DTACK` follows `ram_ready`, so a late miss costs whole
+  7 MHz clocks; how often is gate 4.5 of SPEC.md, not measured. Nothing gets faster than the DE10.
+- **What cannot notice.** Chip RAM, slow RAM, Kickstart, the chipset and its DMA slots are on SDRAM and `clk_sys`, untouched.
+  RTG's own memory is on `DDRAM`, untouched; only the CPU's side of an RTG copy from fast RAM gains. Akiko and CDTV DMA
+  wait for an acknowledge and only finish sooner.
+
+**Fit and timing risk.**
+- Size: `ddr_ll` took 1,393 ALMs and 8 M20K in N64's fit; build 3's `ddr_axi4` in the same place took 1,291 and 16. Expect
+  about 40,900 ALMs (87 %) and 8 fewer M20K.
+- Setup: N64 closed the same clock at 266.67 MHz with 0.461 ns, and its 125 MHz client side with 1.188 ns, at 95 % full.
+  `clk_114` has 8.73 ns, but its address goes through the split's compare first. Build 3 had 1.242 ns there.
+- Hold: 0.000 ns on `clk_114` and `clk_sys` (NTSC) and `pll_ddr` in build 3 is what the router repairs to, and N64's fits
+  show it too. This change adds a clock domain and removes no margin, but it does not improve hold either.
+- Clocks: one more output of `pll_ddr`, at the site N64 uses. This core's three region selectors already made clock
+  placement hard (ROUTEA-NOTES.md, G1), so this is the first thing to read in the fit.
+- 1333 MHz is the device's maximum for LPDDR4, with no margin above it (docs/DE25-DDR-LATENCY.md).
+
+**Checks passed:** `port-check --pre`, `lint-a5 --strict`, `static.sh`, `ddr_map_check`, `minimig_de10_same` (95 checks), and
+a Verilator elaboration of `de25_top` with the qsf's macros (no error, no implicit net; the CPU's VHDL, `ascal`, the PLLs and
+`audio_out` as stand-ins). `MISTER_LW_EVT` is not set in this core.
+
+**Board test:** ddrlat's figures with these options; SysInfo and a memory benchmark in 68000 and 68020 modes against the
+DE10; a CD32 title that loads to fast RAM; an RTG copy from fast RAM; twenty PAL/NTSC switches with fast RAM in use.
+
 ## DE10 (Quartus 17.0.2 Lite)
 
 The branch at 596d36c was compiled with `quartus_sh --flow compile Minimig` in `theypsilon/quartus-lite-c5:17.0.2`,

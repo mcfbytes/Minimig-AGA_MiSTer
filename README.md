@@ -204,6 +204,14 @@ Keyboard special keys:
 * ScrollLock  - toggle keyoard only / mouse / joystick 1 / joystick 2 emulation on the keyboard (direction keys + LCTRL)
 
 
+## DE25-Nano
+
+The `Minimig_DE25` project builds this core for the Terasic DE25-Nano (Agilex 5) with Quartus Prime Pro 26.3; see [de25/README.md](de25/README.md) and [de25/NOTES.md](de25/NOTES.md).
+
+* Chip RAM, slow RAM and Kickstart are in the SDRAM, as on the DE10-Nano. Fast RAM is in the board's fabric LPDDR4.
+* Earlier builds have run on a board. The current source, with the low-latency fast RAM port, is not built and not run on a board yet.
+* A CPU cache miss to fast RAM is still expected to take longer than on the DE10-Nano (about 75 ns, simulated).
+
 ## Sources
 
 This sourcecode is based on Rok Krajnc project ([minimig-de1](https://github.com/rkrajnc/minimig-de1)).

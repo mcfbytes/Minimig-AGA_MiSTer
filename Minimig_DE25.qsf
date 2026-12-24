@@ -77,6 +77,11 @@ set_global_assignment -name IP_FILE de25/ip_core/mm_clkmux.ip
 # itself so the link and Kickstart uploads run meanwhile (SELF_HOLD, de25/ROUTEA-NOTES.md, MR3)
 set_global_assignment -name VERILOG_MACRO "MISTER_DE25_DDRAM2=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_DE25_DDRAM2_SELF_HOLD=1"
+# the low-latency port, its 266.67 MHz clock (de25/ddr_fast_mhz) and the early row close; the memory runs at 1333 MHz
+# (de25/emif_b_mhz). docs/DE25-DDR-LATENCY.md
+set_global_assignment -name VERILOG_MACRO "MISTER_DE25_DDRAM2_LL=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_DE25_DDRAM2_FAST=1"
+set_global_assignment -name VERILOG_MACRO "MISTER_DE25_DDRAM2_AP=1"
 set_global_assignment -name IP_FILE de25/ip/de25_emif_b.ip
 set_global_assignment -name SOURCE_TCL_SCRIPT_FILE de25/de25_lp4b_pins.tcl
 # Sites, build 1 (de25/SPEC.md 2.3; the memory's controller takes IOPLL_X63_Y0_N84 by itself)

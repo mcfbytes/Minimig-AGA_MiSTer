@@ -11,7 +11,10 @@ dest=${1:?usage: de25/probe/mktree.sh DEST [ab]}
 mkdir -p "$dest"
 git archive HEAD | tar -x -C "$dest"
 cp de25/probe/files_de25.qip "$dest/de25/files_de25.qip"
-[ "${2:-}" != ab ] || cp Minimig_DE25_ab.qsf "$dest/Minimig_DE25.qsf"
+if [ "${2:-}" = ab ]; then
+	cp Minimig_DE25_ab.qsf "$dest/Minimig_DE25.qsf"
+	rm -f "$dest/de25/ddr_fast_mhz" "$dest/de25/emif_b_mhz"   # DDRAM2's clocks: make-ip.sh refuses them without its EMIF
+fi
 if [ "${2:-}" = s0 ]; then
 	sed -i 's/ [0-9.]*@[0-9]*ps$//' "$dest/de25/core_up" "$dest/de25/vid_mhz"
 	printf 'set_global_assignment -name VERILOG_MACRO "MINIMIG_DE25_S0=1"\n' >> "$dest/Minimig_DE25.qsf"

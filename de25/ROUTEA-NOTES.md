@@ -135,7 +135,8 @@ instruction re-latching `ntsc`), the other half from inside Main's user reset. C
 Planted faults, each caught: reset raised at the select, reset released at the select, no drain, no DDR drain.
 The DDR side of the drain is `tb/de25/minimig_split.sh`. Not covered: whether the framework's DDRAM `c` side
 (`ddr_axi4`) tolerates `DDRAM_CLK`/`DDRAM2_CLK` (= `clk_114`) stopping for about 3 us while idle. It is drained
-first, but this is a residual risk for board run B6.
+first, but this is a residual risk for board run B6. `DDRAM2` is `ddr_ll` since 2026-12-24: the split bench runs the
+real one with its clock stopped at each switch.
 
 ## T10: the DDRAM2 split, the window offset, FB_BASE
 
@@ -179,7 +180,7 @@ owed words, edge bursts allowed.
   is acked and lost (bench: 0 of 768 land).
 - Fix, framework option **`MISTER_DE25_DDRAM2_SELF_HOLD`** (`sys/de25/sys_top_de25.sv`): the emu RESET no longer
   waits for `cram_ok`. The core holds its own DDRAM2 users instead. Minimig.sv's `cram_hold` stays high until
-  `DDRAM2_BUSY` is first seen low (`ddr_axi4` keeps BUSY high until the port opens after calibration). It gates the
+  `DDRAM2_BUSY` is first seen low (`ddr_axi4` and `ddr_ll` keep BUSY high until the port opens after calibration). It gates the
   68k reset (`cpu_rst`) and Paula's reset (`rtl/minimig.v`). It is the same state as Main's RST_CPU|HLT during an
   upload, so the upload path is the DE10's. If calibration fails, the 68k stays held: the board shows no boot, as
   it would with the shell's hold. The macro needs `MISTER_DE25_DDRAM2` (a guard fails the build otherwise), and
