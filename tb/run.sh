@@ -119,8 +119,8 @@
 #      commit mark reads 0 on every cycle, present) and without it (the same words show the arms alive); and
 #      six runs that each break one of the core's obligations, each named by hps_io's simulation checks (a mount
 #      request of more than one block among them, with and without MISTER_DISABLE_SPI_BLK).
-#      And the removal MISTER_DISABLE_SPI_KBM: lw_tb.sv's short tier run with MISTER_LW_KBM and it, PAD K9 bit 1
-#      reads 1, arm K's K1 with the link's 0x04, 0x05 and 0x46 changing nothing and the stores landing as the link's
+#      And the removal MISTER_DISABLE_SPI_KBM: lw_tb.sv's short tier run with MISTER_LW_KBM, it and
+#      MISTER_LW_KBM_CODES=1, PAD K9 0xA (bit 3 the removal, bits 2:1 the code set), arm K's K1 with the link's 0x04, 0x05 and 0x46 changing nothing and the stores landing as the link's
 #      frames would, and K2 as in arm K; and
 #      arm I's events shape with MISTER_DISABLE_SPI_EVT, every seed: C_CAPS bit 18 in the hello's exact word, the
 #      link's 0x29, 0x36, 0x3C and 0x?3F replies 0, the records as in arm I
@@ -155,6 +155,22 @@
 #      events tier without the SECTOR tier (OSD beside it, at 33.8688 MHz): the same cases less the REQUEST order,
 #      and no BIND record at the bind. Then verilator lints the master and hps_ocram_evt with the macro, without the
 #      SECTOR tier, and with MISTER_DISABLE_SPI_EVT
+#   LE the capture lane and the events tier together (MISTER_OCRAM_LANE, MISTER_OCRAM_EVT): tb/ocram_tb.sv with
+#      OCRAM_TB_LE, a core's shape (UIO, ring 1 of 8,192 words, selects 13, gap 5, no SECTOR; every seed, and once
+#      with the crossing models) and one with every tier. LE1 captures of 1-259 link words and plain frames among
+#      STATUS, INFO, UPLOAD and RUMBLE: each record once, whole, a REPLY before the events when both could open. LE2
+#      the host stops reading: the capture that lacks room and the frames behind it wait, rings 0, 2 and 4 are
+#      served, events are posted until no word is free, nothing is overwritten, and all of it comes when the host
+#      reads. LE3 15 and 20 captures outstanding leave the events their room. LE4 RUN's fall, an HPS reset and
+#      H_HELLO = 0 with a capture held and playing: no head for a part REPLY, a clean next session. LE5 the longest
+#      plain and capture frames, and one past each. LE6 how long back-to-back captures hold an event off (MEASURE
+#      lines). LE7 an event takes the room a capture was given: the frame is given back. LE8 a REPLY's head store
+#      is answered before ring 1's tail store passes its frame, a last payload store answered SLVERR included. LE9 the
+#      head store answered SLVERR: the REPLY shows with the next head store, or never. LE10 the EVT ring stopped: a
+#      playing capture ends with no REPLY, the next holds ring 1. Every case, and arm A's, runs LE8's order monitor.
+#      LE11 records and a C_BIND store beside the EVT or the mark line held up. LE12 both lines up under records without
+#      a pause: how long a store waits, and how far apart a line's re-reads are. Nineteen planted faults, each caught by
+#      the case named for it. LW_TB_LE_PART=i/n runs every n-th run of the arm from the i-th: n runs side by side
 #   J  the twin (tb/golden/, frozen by tb/golden/freeze.sh from one commit, plus its EVFIX): every tb/ocram_tb.sv
 #      shape that arms O, U, A, I and Y build (diag, osd, sec, fio, mnt at 33.8688 and 20 MHz, uio at both and without HDMI, lane, evt, and
 #      Y's three removal shapes; not arm I's events shape nor arm A's lane shape without SECTOR, which the frozen master
@@ -167,6 +183,11 @@
 #      between master and rx not compared; plain only, under every seed. Passes when every run passes and prints
 #      "TWIN: N edges compared, 0 mismatches" with N above 0. The live files are sys/hps_ocram_*.sv and
 #      sys/ocram_*.sv
+#   WD the WORDS block (MISTER_LW_WORDS): tb/words_tb.sv, lw_sys_window with 1, 4 and 15 roles (the kind-6 entry, the
+#      role table under a host's refusal rules, the mirrors' reads without side effect and their latency, the gated
+#      full-word stores, latest wins, PAD K9's code set) and with 4 roles without MISTER_LW_KBM_CODES; tb/wfence_tb.sv,
+#      the download player's C_IDX[1] fence over 300 records, seeds 1 and 2; then ten planted faults in lw_words.sv,
+#      lw_sys_window.sv and hps_ocram_rx.sv, each of which must fail its bench
 # LW_TB_ARMS selects arms (default: all); LW_TB_QUICK=1 runs S, N, E, F, 0 and O. LW_TB_JOBS (8) runs at a time
 # in arms E, T and B. Needs Icarus Verilog >= 12
 # (11 cannot parse hps_io's default-less CONF_STR). Without a local one, set LW_TB_IMAGE to a container image
@@ -174,7 +195,7 @@
 # Logs go to $LW_TB_OUT (tb/out). The last lines are one result per arm; the exit status is 0 only if all pass.
 cd "$(dirname "$0")/.." || exit 2
 [ -n "$LW_TB_QUICK" ] && : ${LW_TB_ARMS:=S N E F 0 O}
-ARMS=${LW_TB_ARMS:-S N E Z 1 0 M F G W L X T B R12 R20 R21 R33 R53 R62 R100 R150 H V O C D P Q Y K U A I J}
+ARMS=${LW_TB_ARMS:-S N E Z 1 0 M F G W L X T B R12 R20 R21 R33 R53 R62 R100 R150 H V O C D P Q Y K WD U A LE I J}
 O=${LW_TB_OUT:-tb/out}
 # LW_TB_DIAG=1 builds every LW arm with MISTER_LW_DIAG (arm 1 always has it, arm 0 never)
 DG=${LW_TB_DIAG:+-DMISTER_LW_DIAG}
@@ -241,7 +262,7 @@ fi
 if [ -z "$LW_TB_INNER" ] && ! iverilog -V 2>/dev/null | grep -q 'version 1[2-9]'; then
   if [ -n "$LW_TB_IMAGE" ]; then
     sh tb/offstate.sh --extract   # arm S's upstream tree: the container has no git
-    exec docker run --rm -u "$(id -u):$(id -g)" -e LW_TB_OUT -e LW_TB_ARMS -e LW_TB_QUICK -e LW_TB_SEEDS -e LW_TB_DIAG -e LW_TB_JOBS -e LW_TB_OCRAM_DEFS -e LW_TB_HRUN -e LW_TB_INNER=1 -v "$PWD:/w" -w /w \
+    exec docker run --rm -u "$(id -u):$(id -g)" -e LW_TB_OUT -e LW_TB_ARMS -e LW_TB_QUICK -e LW_TB_SEEDS -e LW_TB_DIAG -e LW_TB_JOBS -e LW_TB_LE_PART -e LW_TB_OCRAM_DEFS -e LW_TB_HRUN -e LW_TB_INNER=1 -v "$PWD:/w" -w /w \
       "$LW_TB_IMAGE" sh tb/run.sh
   fi
   echo "tb/run.sh: needs Icarus Verilog >= 12 on PATH, or LW_TB_IMAGE set to an image with it" >&2; exit 2
@@ -433,6 +454,72 @@ ocram() {
   else echo "FAILED: $n compiles and runs, $f failures" >> "$1"; fi
 }
 
+# words LOG: arm WD. tb/words_tb.sv (the WORDS block in lw_sys_window) at 1, 4 and 15 roles with the PAD K9 code set,
+# and at 4 without it; tb/wfence_tb.sv (the ring-1 fence) at 8 roles, seeds 1 and 2; then planted faults in
+# lw_words.sv, lw_sys_window.sv and hps_ocram_rx.sv, each of which must fail its bench.
+words() {
+  : > "$1"; n=0; f=0; c=0
+  WD="-DMISTER_LW -DMISTER_LW_PAD -DMISTER_LW_KBM"
+  WF="-DMISTER_OCRAM -DMISTER_OCRAM_FIO -DMISTER_LW -DMISTER_LW_LANE -DMISTER_LW_WORDS=8"
+  wrun() {   # NAME N DEFS WORDS_FILE WINDOW_FILE: 0 if the bench passes
+    iverilog -g2012 $3 -DMISTER_LW_WORDS=$2 -P words_tb.N=$2 -I sys -s words_tb -o "$O/wd_$1.vvp" tb/words_tb.sv "$5" \
+      "$4" sys/lw_pad.sv sys/lw_cdc.sv > "$O/wd_$1.log" 2>&1 && vvp -n "$O/wd_$1.vvp" >> "$O/wd_$1.log" 2>&1
+    grep -q '^PASSED: words_tb' "$O/wd_$1.log"
+  }
+  frun() {   # NAME SEED RX_FILE WORDS_FILE
+    iverilog -g2012 $WF -P wfence_tb.SEED=$2 -I sys -s wfence_tb -o "$O/wd_$1.vvp" tb/wfence_tb.sv "$3" sys/lw_lane.sv \
+      "$4" sys/lw_cdc.sv > "$O/wd_$1.log" 2>&1 && vvp -n "$O/wd_$1.vvp" >> "$O/wd_$1.log" 2>&1
+    grep -q '^PASSED: wfence_tb' "$O/wd_$1.log"
+  }
+  while read -r nm nn x; do
+    echo "-- words_tb $nm" >> "$1"
+    if wrun "$nm" "$nn" "$WD $x" sys/lw_words.sv sys/lw_sys_window.sv; then
+      echo "pass $(grep '^words_tb:' "$O/wd_$nm.log")" >> "$1"; n=$((n + 1))
+    else f=$((f + 1)); { echo "FAIL words_tb $nm"; grep -E '^FAIL|error' "$O/wd_$nm.log" | head -8; } >> "$1"; fi
+  done <<'RUNS'
+n1 1 -DMISTER_LW_KBM_CODES=1
+n4 4 -DMISTER_LW_KBM_CODES=1
+n15 15 -DMISTER_LW_KBM_CODES=1
+n4ps2 4
+RUNS
+  for s in 1 2; do
+    echo "-- wfence_tb seed $s" >> "$1"
+    if frun "fence$s" $s sys/hps_ocram_rx.sv sys/lw_words.sv; then
+      echo "pass $(grep '^wfence_tb:' "$O/wd_fence$s.log")" >> "$1"; n=$((n + 1))
+    else f=$((f + 1)); { echo "FAIL wfence_tb seed $s"; grep -E '^FAIL|error' "$O/wd_fence$s.log" | head -8; } >> "$1"; fi
+  done
+  wfault() {   # NAME FILE SED: the edited copy must fail its bench
+    m="$O/wd_mut_$1.$(basename "$2")"; sed "$3" "$2" > "$m"
+    if cmp -s "$2" "$m"; then echo "FAIL planted fault $1: the edit matched nothing"; return 1; fi
+    case $2 in
+      sys/lw_words.sv) wrun "f_$1" 4 "$WD -DMISTER_LW_KBM_CODES=1" "$m" sys/lw_sys_window.sv && r=0 || r=1 ;;
+      sys/lw_sys_window.sv) wrun "f_$1" 4 "$WD -DMISTER_LW_KBM_CODES=1" sys/lw_words.sv "$m" && r=0 || r=1 ;;
+      sys/hps_ocram_rx.sv) frun "f_$1" 1 "$m" sys/lw_words.sv && r=0 || r=1 ;;
+    esac
+    if [ $r = 0 ]; then echo "FAIL planted fault $1: not caught"; return 1; fi
+    if ! grep -q '^FAIL' "$O/wd_f_$1.log"; then echo "FAIL planted fault $1: did not run"; return 1; fi
+    echo "pass planted fault $1: caught ($(grep -m1 '^FAIL' "$O/wd_f_$1.log" | cut -c1-100))"
+  }
+  echo "-- planted faults" >> "$1"
+  while IFS='|' read -r nm fl ed; do
+    [ -n "$nm" ] || continue
+    if wfault "$nm" "$fl" "$ed" >> "$1"; then c=$((c + 1)); else f=$((f + 1)); fi
+  done <<'FAULTS'
+read_side_effect|sys/lw_words.sv|s/wire        st  = write \&\& wsel/wire        st  = (write || 1) \&\& wsel/
+offset_off_by_4|sys/lw_words.sv|s/8'h80 + {2'd0, tr, 2'd0}/8'h84 + {2'd0, tr, 2'd0}/
+no_dir_check|sys/lw_words.sv|s/\&\& wsl < N \&\& is_wr\[wsl\]/\&\& wsl < N/
+stale_mirror|sys/lw_words.sv|s/if (r_v) mir\[r_q\[35:32\]\] <= r_q\[31:0\];/if (r_v \&\& !mir[r_q[35:32]]) mir[r_q[35:32]] <= r_q[31:0];/
+offset_in_table|sys/lw_words.sv|s/8'h80 + {2'd0, tr, 2'd0}/8'h10 + {2'd0, tr, 2'd0}/
+kind_5|sys/lw_sys_window.sv|s/localparam \[15:0\] WRD_KIND  = 16'd6;/localparam [15:0] WRD_KIND  = 16'd5;/
+k9_bit1|sys/lw_sys_window.sv|s/\& 32'd3) << 1)/\& 32'd3))/
+ungated_store|sys/lw_sys_window.sv|s/.wsel(w_wrd), .write(wr),/.wsel(w_wrd), .write(lw_write),/
+no_fence|sys/hps_ocram_rx.sv|s/if (WN == 0) a_go <= 1'b1;/if (1) a_go <= 1'b1;/
+short_fence|sys/hps_ocram_rx.sv|s/localparam \[4:0\] FWN = WN + 1;/localparam [4:0] FWN = WN - 4;/
+FAULTS
+  if [ $f -eq 0 ]; then echo "PASSED: $n runs, $c planted faults caught, 0 failures" >> "$1"
+  else echo "FAILED: $n runs, $c planted faults caught, $f failures" >> "$1"; fi
+}
+
 # kbmk LOG: arm K, lw_tb.sv's full run with MISTER_LW_KBM (seed 1), then verilator on lw_pad.sv with it.
 kbmk() {
   : > "$1"; n=0; f=0
@@ -478,7 +565,7 @@ rmy() {
   fi
   # lw_tb.sv's short tier run, the key tier with MISTER_DISABLE_SPI_KBM
   YK="-DMISTER_LW -DLW_TB_PROBES $DG -DLW_TB_TIER -DMISTER_LW_PAD -DMISTER_LW_EVT -DMISTER_LW_KBM"
-  YK="$YK -DMISTER_DISABLE_SPI_KBM"
+  YK="$YK -DMISTER_DISABLE_SPI_KBM -DMISTER_LW_KBM_CODES=1"
   echo "-- lw_tb compiles (the tier run with MISTER_DISABLE_SPI_KBM)" >> "$1"
   if iverilog -g2012 $YK -I sys -o "$O/rmY_kbm.vvp" $TBF > "$O/rmY_kbm.err" 2>&1; then
     echo "pass lw_tb: compiles (kbm)" >> "$1"; n=$((n + 1))
@@ -673,6 +760,71 @@ aarm() {
   fi
   if [ $f -eq 0 ]; then echo "PASSED: $n compiles and runs, 0 failures" >> "$1"
   else echo "FAILED: $n compiles and runs, $f failures" >> "$1"; fi
+}
+
+# learm LOG: arm LE. tb/ocram_tb.sv with the capture lane and the events tier together (OCRAM_TB_LE), its cases side by
+# side by +le_case: leM a core with ring 1 of 8,192 words, the selects 13 and gap 5, leC the same with the crossing
+# models, leA every tier at the defaults; then planted faults, each of which must fail the case named for it.
+LEB="tb/ocram_tb.sv sys/hps_ocram_master.sv $OCMF sys/hps_ocram_rx.sv $OCRF sys/lw_cdc.sv sys/lw_blk_mux.sv sys/osd.v sys/lw_lane.sv sys/hps_io.sv"
+LED="-DOCRAM_TB_LE -DMISTER_LW -DMISTER_OCRAM -DMISTER_OCRAM_OSD -DMISTER_OCRAM_POLL=10 -DMISTER_OCRAM_FIO"
+LED="$LED -DMISTER_OCRAM_FIO_GAP=5 -DMISTER_OCRAM_UIO -DMISTER_OCRAM_LANE -DMISTER_OCRAM_EVT -DOCRAM_TB_SYS_HP_PS=17617"
+LEM="$LED -DMISTER_OCRAM_FIO_RING=13 -DMISTER_OCRAM_FIO_SELS=13"
+LEA="$LED -DMISTER_OCRAM_SECTOR_SLOT=2 -DMISTER_OCRAM_SECTOR_FRAME=588 -DMISTER_OCRAM_MOUNT0_SLOT=3 -DMISTER_OCRAM_MOUNT_FRAME=256"
+# lefault NAME CASE FILE SED: the case under that edit of one file (in the leM shape, or LEFD's); a run that gives no result is not a catch
+lefault() {
+  sed "$4" "$3" > "$O/leF_$1.sv"
+  if cmp -s "$3" "$O/leF_$1.sv"; then f=$((f + 1)); echo "FAIL fault $1: the edit matched nothing" >> "$L"; return; fi
+  echo "leF_$1|$2|1" >> "$O/leRUNS"
+  iverilog -g2012 ${LEFD:-$LEM} -I sys -s ocram_tb -o "$O/leF_$1.vvp" $(echo "$LEB" | sed "s#$3#$O/leF_$1.sv#") > "$O/leF_$1.err" 2>&1 &
+}
+learm() {
+  L=$1; : > "$L"; n=0; f=0; rm -f "$O"/le[MCAF]*.log "$O"/le[MCAF]*.vvp; : > "$O/leRUNS"
+  iverilog -g2012 $LEM -I sys -s ocram_tb -o "$O/leM.vvp" $LEB > "$O/leM.err" 2>&1 &
+  iverilog -g2012 $LEM -DLW_TB_CDC -I sys -s ocram_tb -o "$O/leC.vvp" $LEB > "$O/leC.err" 2>&1 &
+  iverilog -g2012 $LEA -I sys -s ocram_tb -o "$O/leA.vvp" $LEB > "$O/leA.err" 2>&1 &
+  for s in ${LW_TB_SEEDS:-1 2 3}; do for c in 5 2 4 3 6 7 1 11 12 8 9 10; do echo "leM|$c|$s"; done; done >> "$O/leRUNS"
+  for c in 5 2 4 3 6 7 1 11 12 8 9 10 0; do echo "leA|$c|1"; done >> "$O/leRUNS"
+  for c in 0 1 2 4 7 8 9 10 11 12; do echo "leC|$c|2"; done >> "$O/leRUNS"
+  RDF=sys/ocram_ring_rd.sv; EWF=sys/ocram_evt_wr.sv; MAF=sys/hps_ocram_master.sv; Q="'"
+  lefault no_hold 2 $RDF 's/if ({5.d0, c_rdata\[10:0\]} + 16.d1 <= e_free && !evt_stop)/if (!evt_stop)/; s/^wire        cap_room = .*$/wire cap_room = !evt_stop;/'
+  lefault no_give_back 7 $RDF 's/^\telse if (!cap_room) begin cap_held <= .*$//'
+  lefault no_room 2 $EWF 's/ && room_q && free_q > hdr\[32\*i +: 16\]//'
+  lefault events_first 1 $MAF "s/S_REP = 3.d3, S_EV = 3.d4/S_REP = 3${Q}d4, S_EV = 3${Q}d3/; s/e_post, r_post/r_post, e_post/; s/e_hdr, r_hdr/r_hdr, e_hdr/; s/e_wv, r_wv/r_wv, e_wv/; s/e_wd, r_wd/r_wd, e_wd/"
+  lefault event_lost 6 $MAF 's/&& !st_open && !ev_rec) ev_have/\&\& !st_open \&\& (!ev_rec || w_act)) ev_have/'
+  lefault halves_swapped 1 sys/hps_ocram_rx.sv "s/a_d <= half ? {l_dout, a_d\[15:0\]} : {16.d0, l_dout};/a_d <= half ? {a_d[15:0], l_dout} : {16${Q}d0, l_dout};/"
+  lefault cut_published 4 $EWF "s/^\tif (pub_w || drop || clr) begin\$/\tif (drop \&\& rec_act) last_q <= 1${Q}b1;\n\telse if (pub_w || clr) begin/"
+  lefault stale_word 4 $RDF "s/cap_q <= 1.b0; p_have <= 1.b0;/cap_q <= 1${Q}b0;/"
+  lefault capture_1019 5 $RDF "s/c_rdata\[15:0\] <= 16.d1020/c_rdata[15:0] <= 16${Q}d1019/"
+  lefault capture_1021 5 $RDF "s/c_rdata\[15:0\] <= 16.d1020/c_rdata[15:0] <= 16${Q}d1021/"
+  lefault length_12_bits 5 $RDF "s/flen_q <= c_rdata\[13:0\]; k <= 14.d0;/flen_q <= {2${Q}d0, c_rdata[11:0]}; k <= 14${Q}d0;/"
+  lefault tail_first 8 sys/ocram_arb.sv 's/^\t\tif (req\[i\]) sel = /\t\tif (req[i] \&\& !(i == 6 \&\& (req[F] || req[F+1]))) sel = /'
+  lefault payload_not_retried 8 $EWF 's/^\t\tif (!ok) begin$/\t\tif (!ok \&\& !last_q) begin/'
+  lefault failed_head_unmoved 9 $EWF 's/done && !ended && fly == FL_HEAD/done \&\& ok \&\& !ended \&\& fly == FL_HEAD/'
+  lefault stop_strands 10 $RDF 's/if (p_wtake || evt_stop) begin/if (p_wtake) begin/'
+  lefault line_starves_records 11 $MAF "s/^\trec_wait_q <= .*/\trec_wait_q <= 1${Q}b0;/"
+  LEFD=$LEA; lefault line_ahead_of_bind 11 $MAF 's/^\trec_wait_q <= .*/\trec_wait_q <= w_req;/'; LEFD=
+  lefault records_starve_lines 12 $MAF 's/ || (t_job == J_REC) || (t_job == J_BIND) || !turn_req)/ || !turn_req)/'
+  lefault stop_not_held 10 $RDF 's/ + 16.d1 <= e_free && !evt_stop/ + 16'"'"'d1 <= e_free/g'
+  wait
+  [ -z "$LW_TB_LE_PART" ] || { awk -v i="${LW_TB_LE_PART%/*}" -v n="${LW_TB_LE_PART#*/}" 'NR % n == i % n' "$O/leRUNS" > "$O/leRUNS.p"
+    mv "$O/leRUNS.p" "$O/leRUNS"; }
+  tr '\n' '\0' < "$O/leRUNS" | xargs -0 -P "${LW_TB_JOBS:-8}" -n 1 sh -c 'j=$1; b=${j%%|*}; s=${j##*|}; c=${j#*|}; c=${c%|*}
+    x=; case $b in leF_*) x=+first_fail;; esac
+    [ -f "$0/$b.vvp" ] && timeout 900 vvp -n "$0/$b.vvp" +lw_seed=$s +le_case=$c $x > "$0/$b.c$c.s$s.log" 2>&1; :' "$O"
+  while IFS="|" read -r b c s; do
+    l="$O/$b.c$c.s$s.log"
+    case $b in
+      leF_*) if grep -q '^FAILED: [0-9]* checks' "$l" 2>/dev/null; then
+          n=$((n + 1)); echo "pass fault ${b#leF_}: caught by case LE$c ($(grep -m1 '^FAIL ' "$l" | cut -c6-110))" >> "$L"
+        else f=$((f + 1)); echo "FAIL fault ${b#leF_}: not caught by case LE$c" >> "$L"; fi;;
+      *) echo "== seed $s $b case LE$c" >> "$L"
+        cat "$l" >> "$L" 2>/dev/null; n=$((n + 1))
+        grep -Eq '^(PASSED|FAILED): [0-9]' "$l" 2>/dev/null ||
+          { echo "FAIL bench $b case LE$c seed $s: gave no result" >> "$L"; head -5 "$O/$b.err" | sed 's/^/   /' >> "$L"; };;
+    esac
+  done < "$O/leRUNS"
+  if [ $f -eq 0 ]; then echo "PASSED: $n compiles and runs, 0 failures" >> "$L"
+  else echo "FAILED: $n compiles and runs, $f failures" >> "$L"; fi
 }
 
 # iarm LOG: arm I. tb/ocram_tb.sv's SECTOR shape with the events tier, each shape compiled once, run under every
@@ -1304,6 +1456,15 @@ for g in $ARMS; do
 "
     continue
   fi
+  if [ "$g" = WD ]; then
+    echo "== arm WD: MISTER_LW_WORDS, the WORDS block and its ring-1 fence; planted faults"
+    words "$O/wordsWD.log"
+    grep -v "^pass " "$O/wordsWD.log"
+    V=$(verdict WD "$O/wordsWD.log") || rc=1
+    R="$R$V
+"
+    continue
+  fi
   if [ "$g" = K ]; then
     echo "== arm K: MISTER_LW_KBM, the keys, the mouse and the triggers on the PAD block; verilator lint"
     kbmk "$O/kbm_tbK.log"
@@ -1318,6 +1479,15 @@ for g in $ARMS; do
     aarm "$O/laneA.log"
     grep -v "^pass " "$O/laneA.log" | grep -v '^== seed'
     V=$(verdict A "$O/laneA.log") || rc=1
+    R="$R$V
+"
+    continue
+  fi
+  if [ "$g" = LE ]; then
+    echo "== arm LE: tb/ocram_tb.sv with MISTER_OCRAM_LANE and MISTER_OCRAM_EVT together; planted faults"
+    learm "$O/laneLE.log"
+    grep -v "^pass [^f]" "$O/laneLE.log" | grep -v '^== seed'
+    V=$(verdict LE "$O/laneLE.log") || rc=1
     R="$R$V
 "
     continue
