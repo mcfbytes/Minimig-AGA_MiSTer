@@ -140,6 +140,24 @@ Tree `/mnt/source/minimig-b3`: `git archive` of 77194bd with `de25/baseline` (8d
   0.108, `pll_audio` 22.170 / 0.032, `hps_internal_osc` 5.532 / 2.090, EMIF phy clocks hold 0.376. No negative slack;
   minimum pulse width at least 0.220.
 
+## Framework update, 2026-12-23 (not built yet)
+
+Every shared file is Template `de25-framework-ddr` 152b982. The core's own files are `de25/files_de25.qip`,
+`de25/rtl/pll.sv`, `de25/sdc_disposition` and `de25/tools/fwdref16788.allow`. No qsf macro, clock, pin, site or core RTL
+file changes. Since `de25-minimig-20261221`, with this core's macros:
+
+- **One logic change:** 4145d9c in `sys/hps_ocram_master.sv`. While the EVT line is up (an unread record), the poll's
+  back-to-back re-reads could hold up a waiting record or C_BIND store; the store now takes its turn.
+- The WORDS and code-set text moved behind its macros (131acf3). Same logic here; `sys/` preprocesses to the same
+  tokens but for the `LW_WORDS_N` localparam's name.
+- `ddr_ll`, `de25_axi_join`, the fast fabric-EMIF clock and the 1333 MHz memory option are present and off. `make-ip.sh`
+  gives `ip-deploy` the same arguments for all eight IPs, checked with a recording stand-in for `ip-deploy`.
+
+The capture lane (`MISTER_OCRAM_LANE`, branch `de25-minimig-b4-fit`) is not taken: it has not passed on hardware. That
+branch's core files give the same tokens as these under this qsf's macros.
+
+The framework requests below are all in the Template now.
+
 ## DE10 (Quartus 17.0.2 Lite)
 
 The branch at 596d36c was compiled with `quartus_sh --flow compile Minimig` in `theypsilon/quartus-lite-c5:17.0.2`,

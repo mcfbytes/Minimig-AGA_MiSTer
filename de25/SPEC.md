@@ -469,7 +469,7 @@ frames (FIO + UIO) replay whole link transactions onto `sys_top`'s link nets, wh
 | RTC | `hps_io` `0x22` | SPI | | none |
 | Config `0xF1-0xFC` | `userio` UIO | SPI | OCRAM UIO | MR5 |
 | Kickstart / ext ROM upload | `userio` `0xF0`, 1 byte per link word | SPI | **OCRAM UIO** | MR5 |
-| Floppy | `paula_floppy` `IO_FPGA`, reply in the same transaction | SPI | stays (capture REPLY, `MISTER_OCRAM_LANE`, is built but cannot coexist with `MISTER_OCRAM_EVT` and Main does not serve it) | MR12: never send select-1 frames to Minimig |
+| Floppy | `paula_floppy` `IO_FPGA`, reply in the same transaction | SPI | stays (a capture's reads pop its FIFO, so one cut short cannot be read again) | MR12: never send select-1 frames to Minimig |
 | IDE/HDF data host->core | `hps_ext` `0x61` | SPI | **OCRAM UIO** | MR6 |
 | IDE/CD status poll, data core->host | `hps_ext` `0x63`, `0x62` | SPI | stays | none |
 | CD32 / CDTV / CDDA data host->core | `hps_ext` `0x61` | SPI | OCRAM UIO | MR6 |
