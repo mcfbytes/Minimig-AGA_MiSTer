@@ -145,8 +145,11 @@ always @(posedge dut.sys_top.clk_ddr_f)
 	end
 `endif
 // pll_audio's reference (clk50, gated): no edge before the release; pll_pix's (V16, ungated on route A) runs, its
-// reset held; each IOPLL's reset falls only after its reference has run (at least 2 edges while held)
+// reset held; each IOPLL's reset falls only after its reference has run (at least 2 edges while held), and pll_pix's,
+// whose reference always runs, only through its synchroniser: a reference period or more after pll_rst fell
 integer e_pixref = 0, e_audref = 0, pixref_held = 0, audref_held = 0, pllref_rel_n = 0, pllref_rel_bad = 0;
+realtime t_pllrst = 0;
+always @(negedge dut.sys_top.pll_rst) t_pllrst = $realtime;
 always @(posedge dut.sys_top.pll_pix.refclk) begin
 	e_pixref = e_pixref + 1;
 	if (dut.sys_top.pll_pix.rst === 1'b1) pixref_held = pixref_held + 1;
@@ -161,6 +164,10 @@ always @(negedge dut.sys_top.pll_pix.rst) begin
 	pllref_rel_n = pllref_rel_n + 1;
 	if (pixref_held < 2) begin
 		$display("FAIL pll_pix left reset after %0d reference edges at %0t ps", pixref_held, $time);
+		pllref_rel_bad = pllref_rel_bad + 1;
+	end
+	#0.001 if ($realtime - t_pllrst < BR_HALF_PS / 500.0) begin   // 1 ps on: both may fall in one time step
+		$display("FAIL pll_pix left reset with pll_rst, not by its reference, at %0t ps", $time);
 		pllref_rel_bad = pllref_rel_bad + 1;
 	end
 end
@@ -230,7 +237,7 @@ initial begin
 	force dut.sys_top.emu.hps_io.EXT_BUS[32] = 1'b0;
 end
 
-localparam [28:0] FB = 29'h1_2000, CAPS = 29'h1_0008;
+localparam [28:0] FB = 29'h1_2000, CAPS = 29'h1_0008, SAVE = 29'h1_0024;
 localparam [28:0] SH = 29'h1_0000, STAT = 29'h1_000C, FCTRL = 29'h1_0014, TICKS = 29'h1_0018, GPO = 29'h1_0100, GPI = 29'h1_0104, STATUS = 29'h1_0108, PSTAT = 29'h1_0114,
                   PMAGIC = 29'h1_011C, WIN = 29'h4_0000;
 localparam [31:0] IOVIEW = 32'h8000_0000, UIO = 32'h0010_0000, STROBE = 32'h0002_0000;
@@ -487,7 +494,8 @@ task automatic video_path;
 	integer a0, f0, w, v0, o0;
 	begin
 		$display("top_tb: the video path");
-		rd(CAPS, d);         expect32("SHELL_CAPS with the video macro (pair, DDR, HDMI, audio, HDMI_CTL, PCLK, SI5332)", d, 32'h19F);
+		rd(CAPS, d);         expect32("SHELL_CAPS with the video macro (pair, DDR, HDMI, audio, HDMI_CTL, PCLK, SI5332, SAVE)",
+		                                       d & ~32'h0000_0600, 32'h99F);   // 9 and 10: rate_page, uart_page
 		expect1("rst_f2s released after the release", dut.rst_f2s, 1'b0);
 		// a small mode on pll_pix's clock (0x20, words 0-7): 64x32 active in 88x40, 23.7 us a frame
 		cmd(16'h0020, 8, {32'd0, 16'd64, 16'd8, 16'd8, 16'd8, 16'd32, 16'd2, 16'd2, 16'd4});
@@ -509,7 +517,8 @@ task automatic video_path;
 		expect1("DDR_STAT after release: ram1 closed (the Template ties DDRAM_CLK to 0)", d[17], 1'b0);
 `endif
 		expect1("DDR_STAT after release: ram2 open", d[18], 1'b1);
-		expect32("DDR_STAT: bits 31:19", {19'd0, d[31:19]}, 32'd0);
+		// the PLLs: locked, never lost, given up or recalibrated; the master has run (pll_audio's and pll_pix's lock too)
+		expect32("DDR_STAT: bits 31:19", {19'd0, d[31:19]}, 32'h0000_00E1);
 		// CTRL 0: the core's picture (the small frame) through ascal's scratch reaches the pins
 		w = 0; hd_clear;
 		while (!(hd_other > 0 && dut.hps.n_aw_scr > 0) && w < 120) begin hd_clear; frames(1); w = w + 1; end
@@ -738,6 +747,28 @@ task automatic video_path;
 endtask
 `endif
 
+// SAVE_STAT (docs/DE25.md): the Template leaves hps_io's save_idle open, so nothing is known; then the bench drives it
+task save_stat;   // static: a procedural force
+	begin
+		rd(SAVE, d);        expect32("SAVE_STAT with save_idle open: not known, changed", d, 32'd1);
+		wr(SAVE, 32'd1);    #1000000;
+		rd(SAVE, d);        expect32("SAVE_STAT with save_idle open, after a clear", d, 32'd1);
+		force dut.sys_top.emu.hps_io.save_idle = 1'b1;   #1000000;
+		rd(SAVE, d);        expect32("SAVE_STAT of a core that reports: known, changed", d, 32'd3);
+		wr(SAVE, 32'd0);    #1000000;
+		rd(SAVE, d);        expect32("SAVE_STAT after a store of 0", d, 32'd3);
+		wr(SAVE, 32'd1);    #1000000;
+		rd(SAVE, d);        expect32("SAVE_STAT after a store of 1: unchanged", d, 32'd2);
+		force dut.sys_top.reset_req = 1'b1;   #1000000;   release dut.sys_top.reset_req;   dut.sys_top.reset_req = 1'b0;   #1000000;
+		rd(SAVE, d);        expect32("SAVE_STAT through a core reset: unchanged", d, 32'd2);
+		@(negedge dut.sys_top.clk_sys) force dut.sys_top.emu.hps_io.save_idle = 1'b0;
+		@(negedge dut.sys_top.clk_sys) force dut.sys_top.emu.hps_io.save_idle = 1'b1;
+		#1000000;
+		rd(SAVE, d);        expect32("SAVE_STAT after one write of one clk_sys cycle", d, 32'd3);
+		release dut.sys_top.emu.hps_io.save_idle;
+	end
+endtask
+
 // steps 5 and 7: the I/O view, then CONF_STR read whole over the handshake
 // ---- the PAD block (docs/LW_BRIDGE.md; sys/lw_pad.sv): a store at PAD + (opcode << 10) + (index << 2) ----
 localparam [28:0] PAD = 29'h8_0000, OPEN = 29'h4_002C;   // the directory's entry 0 OFFSET 0x40000, window-relative
@@ -796,6 +827,25 @@ task automatic pad_dropped(input string what, input [31:0] v);
 		end
 	end
 endtask
+// 0x46 (analog triggers) and 0x45 (force feedback: the Template's FFB is 0, so it answers 0) over the pair, as Main
+// sends them; the time is this bench's bus, not a board's
+task automatic joy_cmds;
+	realtime t0, t1;
+	begin
+		t0 = $realtime;
+		spi_w(IOVIEW | UIO, 16'h0046, r); spi_w(IOVIEW | UIO, 16'h0002, r); spi_w(IOVIEW | UIO, 16'hA15E, r);
+		wr(GPO, IOVIEW);
+		t1 = $realtime;
+		repeat (50) @(posedge dut.sys_top.clk_sys);
+		expect32("0x46 player 2 over the pair: {rt, lt} at hps_io", {16'd0, dut.sys_top.emu.hps_io.joystick_rt_analog_2,
+		         dut.sys_top.emu.hps_io.joystick_lt_analog_2}, 32'h0000_A15E);
+		$display("  note 0x46: three words in %0t", t1 - t0);
+		spi_w(IOVIEW | UIO, 16'h0045, r);
+		wr(GPO, IOVIEW);
+		expect32("0x45 over the pair, FFB=0: the header", {16'd0, r}, 32'd0);
+	end
+endtask
+
 // the pads after the enable: two digital values, a stick, and a pad store between a pair word and its strobe
 task automatic pad_path;
 	reg [31:0] g;
@@ -827,6 +877,7 @@ task automatic pad_path;
 			         n, r[7:0], dut.sys_top.emu.hps_io.joystick_0, n_padwe - n0);
 			fails = fails + 1;
 		end
+		joy_cmds;
 		rd(PSTAT, d);
 		expect1("with the pad traffic: PAIR_STAT overflow", d[0], 1'b0);
 		expect32("with the pad traffic: PAIR_STAT overflow count", {16'd0, d[31:16]}, 32'd0);
@@ -934,12 +985,95 @@ always @(posedge dut.clk_br) if (dut.rst_br === 1'b0) begin
 	if (dut.sys_top.lw_idle_w === 1'b0) gpi24_busy = gpi24_busy + 1;
 end
 
+// the serial page (docs/DE25-UART.md): present or absent, the core's idle pins, and with the macro a byte in loopback
+localparam [28:0] SER = 29'h1_8000;
+task automatic uart_page;
+	reg [31:0] d;
+	begin
+		rd(CAPS, d);
+		expect1("the core's UART_RXD, CTS and DSR idle high", &{dut.sys_top.uart_rxd, dut.sys_top.uart_cts_n, dut.sys_top.uart_dsr_n}, 1'b1);
+`ifdef MISTER_DE25_UART
+		expect1("SHELL_CAPS bit 10 (the serial port)", d[10], 1'b1);
+		rd(SER + 'h800, d); expect32("the serial page's ID", d, 32'h5452_4155);
+		wr(SER + 'h01C, 32'h5A); rd(SER + 'h01C, d); expect32("SCR", d, 32'h5A);
+		wr(SER + 'h00C, 32'h83); wr(SER + 'h000, 32'd1); wr(SER + 'h004, 32'd0); wr(SER + 'h00C, 32'h03);   // D 1, 8N1
+		wr(SER + 'h008, 32'h07); wr(SER + 'h010, 32'h10); wr(SER + 'h004, 32'h01);   // FIFOs on, loopback, receive interrupt
+		rd(SER + 'h018, d);
+		expect1("f2h_irq[22] before the byte", dut.f2h_irq[22], 1'b0);
+		wr(SER + 'h000, 32'hC5);
+		repeat (120) @(posedge CLOCK2_50);
+		expect1("f2h_irq[22] with the byte received", dut.f2h_irq[22], 1'b1);
+		rd(SER + 'h000, d); expect32("the byte in loopback", d, 32'hC5);
+		rd(SER + 'h014, d); expect32("LSR after it", d, 32'h60);
+		expect1("f2h_irq[22] after the read", dut.f2h_irq[22], 1'b0);
+		rd(SER + 'h800 + (29'd1 << 21), d); expect32("2 MiB above the page", d, 32'hDEADBEEF);
+`else
+		expect1("SHELL_CAPS bit 10 (no serial port)", d[10], 1'b0);
+		rd(SER + 'h800, d); expect32("the serial page, not built", d, 32'hDEADBEEF);
+`endif
+	end
+endtask
+
+// the clock-rate page (docs/DE25-RATES.md): absent, or with MISTER_DE25_RATES (_BENCH) its words, its bench word, the
+// one-PLL-at-a-time grant and the guard's sight of the core's claim. The Template's emu drives no RATE_*: forced here.
+localparam [28:0] RATE = 29'h1_5000;
+`ifdef MISTER_DE25_RATES
+integer rate_lost = 0;                 // cycles a standing claim was not seen by pll_ddr's guard
+reg     rate_watch = 1'b0;
+initial begin
+	force dut.sys_top.rate_req  = 1'b0;
+	force dut.sys_top.rate_stat = {32'h7070_0007, 32'h6060_0006, 32'h5050_0005, 32'h4040_0004, 32'h3030_0003, 32'h2020_0002, 32'h1010_0001};
+end
+always @(posedge dut.clk_br) if (rate_watch && dut.sys_top.guard_own !== 1'b1) rate_lost = rate_lost + 1;
+`endif
+task rate_page;   // static: it forces
+	reg [31:0] d, w0;
+	integer    k, bad;
+	begin
+		rd(CAPS, d);
+`ifdef MISTER_DE25_RATES
+		expect1("SHELL_CAPS bit 9 (the clock rates)", d[9], 1'b1);
+		rd(RATE, d); expect32("the rate page's MAGIC", d, 32'h5241_5445);
+		bad = 0;
+		for (k = 1; k < 8; k = k + 1) begin rd(RATE + 29'(4 * k), d); if (d !== k * 32'h1010_0000 + k) bad = bad + 1; end
+		expect32("the rate page's words 1 to 7, wrong", bad, 32'd0);
+		rd(WIN, w0);
+		wr(RATE + 'h20, 32'hC0DE_1234); rd(RATE + 'h20, d); expect32("the bench word", d, 32'hC0DE_1234);
+		expect32("the bench word at emu", dut.sys_top.rate_ctl, 32'hC0DE_1234);
+		for (k = 0; k < 16; k = k + 1) if (k != 8) wr(RATE + 29'(4 * k), 32'hFFFF_FFFF);
+		rd(FB + 'h14, d); expect32("FB WIDTH after stores to the rate page", d, 32'd640);
+		rd(FB + 'h08, d); expect32("FB CTRL after stores to the rate page", d, 32'd0);
+		rd(WIN + 'h18, d); expect1("the window's ENABLE after them", d[31], 1'b0);
+		rd(RATE + (29'd1 << 21), d); expect32("2 MiB above the rate page", d, 32'hDEADBEEF);
+		wr(RATE + 'h20, 32'd0);
+		k = 0; while (dut.sys_top.pix_own !== 1'b0 && k < 20000) begin @(posedge CLOCK2_50); k = k + 1; end
+		force dut.sys_top.rate_req = 1'b1;
+		k = 0; while (dut.sys_top.rate_gnt !== 1'b1 && k < 200) begin @(posedge CLOCK2_50); k = k + 1; end
+		expect1("the grant to a core's request", dut.sys_top.rate_gnt, 1'b1);
+		expect1("pll_pix's sequencer held meanwhile", dut.sys_top.pix_hold, 1'b1);
+		repeat (20) @(posedge CLOCK2_50);
+		expect1("the claim at pll_ddr's guard", dut.sys_top.guard_own, 1'b1);
+		force dut.sys_top.rate_req = 1'b0;
+		repeat (20) @(posedge CLOCK2_50);
+		expect1("the grant after it", dut.sys_top.rate_gnt, 1'b0);
+		expect1("the guard's sight after it", dut.sys_top.guard_own, 1'b0);
+`else
+		expect1("SHELL_CAPS bit 9 (no clock rates)", d[9], 1'b0);
+		rd(RATE, d); expect32("the clock-rate page, not built", d, 32'hDEADBEEF);
+`endif
+	end
+endtask
+
 // the f2h_irq map, the DE10's: bit 0 the HDMI vsync, bit 1 video_sync, bits 8..10 the LW lines
 task irq_map;   // static: a procedural force may not name an automatic variable
 	begin
 		force dut.sys_top.hdmi_tx_vs = 1'b0;
 		force dut.sys_top.video_sync = 1'b0;
 		force dut.sys_top.lw_lines = 3'd0;
+`ifdef MISTER_DE25_UART
+		force dut.sys_top.uart_irq = 1'b1; #1; irq_is("the serial port", 64'h40_0000);
+		force dut.sys_top.uart_irq = 1'b0;
+`endif
 `ifdef MISTER_OCRAM
 		force dut.sys_top.ocram_line = 1'b0;
 		force dut.sys_top.ocram_mline = 1'b0;
@@ -959,6 +1093,9 @@ task irq_map;   // static: a procedural force may not name an automatic variable
 		force dut.sys_top.ocram_mline = 1'b1; #1; irq_is("the OCRAM mark line", 64'h1000);
 		release dut.sys_top.ocram_line;
 		release dut.sys_top.ocram_mline;
+`endif
+`ifdef MISTER_DE25_UART
+		release dut.sys_top.uart_irq;
 `endif
 		release dut.sys_top.hdmi_tx_vs;
 		release dut.sys_top.video_sync;
@@ -1185,7 +1322,9 @@ initial begin
 	else begin $display("FAIL the pre-release reset checks (%0d samples, %0d bad)", pre_checks, pre_bad); fails = fails + 1; end
 	rd(FB + 'h00, d);   expect32("the scan-out page before the release", d, 32'hDEADBEEF);
 	wr(FB + 'h08, 32'd1);            // a store to CTRL before the release: dropped
+	rd(SAVE, d);        expect32("SAVE_STAT before the release: not known, changed", d, 32'd1);
 	rd(CAPS, d);
+	expect1("SHELL_CAPS bit 11 (SAVE_STAT)", d[11], 1'b1);
 `ifdef MISTER_DE25_VIDEO
 	expect1("SHELL_CAPS bit 2 (the scan-out block is built)", d[2], 1'b1);
 `else
@@ -1219,6 +1358,10 @@ initial begin
 	// 0: no shell register is left at X by its domain's reset (xcheck.vh checks each domain as its reset ends)
 	wait (xdone === 1'b1);
 	if (xbad) fails = fails + xbad; else $display("  ok every shell register (%0d) left X at its reset", xn);
+
+	uart_page;
+	rate_page;
+	save_stat;
 
 	// 5, 7
 	io_view_and_conf_str("");
@@ -1389,6 +1532,7 @@ initial begin
 	rd(FCTRL, d);       expect32("after the reboot: FABRIC_CTRL", d, 32'd0);
 	rd(STAT, d);        expect1("after the reboot: SHELL_STAT.released", d[2], 1'b0);
 	expect1("after the reboot: SHELL_STAT.ddr_idle", d[1], 1'b1);
+	rd(SAVE, d);        expect32("after the reboot: SAVE_STAT not known, changed", d, 32'd1);
 	rd(WIN + 'h00, d);  expect32("after the reboot: a window read", d, 32'hDEADBEEF);
 	expect1("after the reboot: rst_lw still asserted", dut.sys_top.rst_lw, 1'b1);
 	n0 = e_lw;
@@ -1432,6 +1576,11 @@ initial begin
 
 `ifdef MISTER_DE25_VIDEO
 	// a warm reboot returns the scan-out block to its reset state (CTRL 0)
+`ifdef MISTER_DE25_RATES
+	force dut.sys_top.rate_req = 1'b1;   // during a row's write: the claim must stand through the reset
+	repeat (100) @(posedge CLOCK2_50);
+	rate_watch = 1'b1;
+`endif
 	dut.hps.hrst = 1'b1;
 	repeat (20) @(posedge CLOCK2_50);
 	dut.hps.hrst = 1'b0;
@@ -1439,6 +1588,12 @@ initial begin
 	rd(FB + 'h00, d);   expect32("after a second reboot: the scan-out page", d, 32'hDEADBEEF);
 	release_fabric("third ");
 	rd(FB + 'h08, d);   expect32("after a warm reboot: FB CTRL back to 0", d, 32'd0);
+`ifdef MISTER_DE25_RATES
+	rate_watch = 1'b0;
+	expect32("cycles pll_ddr's guard lost a core's claim over a warm reboot", rate_lost, 32'd0);
+	expect1("the grant over it", dut.sys_top.rate_gnt, 1'b1);
+	force dut.sys_top.rate_req = 1'b0;
+`endif
 `endif
 
 	$display("top_tb: %0d LW reads, %0d LW writes, worst response %0d bridge cycles", dut.hps.n_rd, dut.hps.n_wr,
