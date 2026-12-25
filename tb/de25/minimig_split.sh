@@ -50,6 +50,8 @@ no_quiesce_m0|s/wire       st0     = (state == 3'd0) \& ~quiesce_s\[1\];/wire   
 no_quiesce_m2|s/wire        q2_block = quiesce_s\[1\] \& ~|m2_wleft;/wire        q2_block = 1'b0;/
 idle_ignores_owed|s/~|owe_a \& ~|owe_b \& ~|wl_a \& ~|wl_b;/1'b1;/
 reset_drops_held|s/^\telse h_v <= (u_read | u_write) \& d_waitrequest;/&\n\tif(rst) h_v <= 0;/
+split_rst_open|s/\.rst(port_rst_s\[1\])/.rst(1'b0)/
+idle_keeps_lost|s/^\tif(p_lost) begin/\tif(1'b0) begin/
 edge_burst|s/^\tx_up <= .*/\tx_up <= 1'b0;/; s/^\tx_dn <= .*/\tx_dn <= 1'b0;/
 F
 # faults in ddr_ll that only this core's traffic would show: each must fail

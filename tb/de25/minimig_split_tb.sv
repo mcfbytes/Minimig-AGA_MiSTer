@@ -15,7 +15,7 @@ reg clk = 0;
 reg  clk_stop = 0;
 real hp = 4.405;
 always #(hp) if (!clk_stop || clk) clk = ~clk;
-reg reset_n = 0, quiesce = 0, a_hold = 0;
+reg reset_n = 0, quiesce = 0, a_hold = 0, shell_rst = 0, lose = 0;
 
 // the CPU side
 reg  [28:1] cpuAddr = 0;
@@ -46,7 +46,7 @@ ddram_ctrl dut(.sysclk(clk), .reset_n(reset_n), .cache_rst(reset_n), .cache_inhi
 	.dcache_sw_en(1'b1),
 	.DDRAM_CLK(a_clk), .DDRAM_BUSY(a_busy), .DDRAM_BURSTCNT(a_bc), .DDRAM_ADDR(a_addr), .DDRAM_DOUT(a_q),
 	.DDRAM_DOUT_READY(a_rdy), .DDRAM_RD(a_rd), .DDRAM_DIN(a_d), .DDRAM_BE(a_be), .DDRAM_WE(a_we),
-	.quiesce(quiesce), .ddr_idle(ddr_idle),
+	.quiesce(quiesce), .ddr_idle(ddr_idle), .port_rst(shell_rst),
 	.DDRAM2_CLK(b_clk), .DDRAM2_BUSY(b_busy), .DDRAM2_BURSTCNT(b_bc), .DDRAM2_ADDR(b_addr), .DDRAM2_DOUT(b_q),
 	.DDRAM2_DOUT_READY(b_rdy), .DDRAM2_RD(b_rd), .DDRAM2_DIN(b_d), .DDRAM2_BE(b_be), .DDRAM2_WE(b_we),
 	.mem2_address(m2_a), .mem2_burstcount(m2_bc), .mem2_read(m2_rd), .mem2_readdata(m2_q),
@@ -58,7 +58,7 @@ ddram_ctrl dut(.sysclk(clk), .reset_n(reset_n), .cache_rst(reset_n), .cache_inhi
 	.dmaRD(dmaRD), .dmaACK(dmaACK));
 
 mm_ddr_model #(.NAME("DDRAM"), .LO(WB), .HI(WB + `MM_DDR_WIN_WORDS), .SEED(SEED + 10)) ma(.clk(clk), .busy(a_busy),
-	.bcnt(a_bc), .addr(a_addr), .dout(a_q), .dout_ready(a_rdy), .rd(a_rd), .din(a_d), .be(a_be), .we(a_we), .hold(a_hold));
+	.bcnt(a_bc), .addr(a_addr), .dout(a_q), .dout_ready(a_rdy), .rd(a_rd), .din(a_d), .be(a_be), .we(a_we), .hold(a_hold), .lose(lose));
 `ifdef MISTER_DE25_DDRAM2_LL
 `ifdef MISTER_DE25_DDRAM2_AP
 mm_lp4b #(.SEED(SEED + 20), .AP(1)) mb(
@@ -68,7 +68,7 @@ mm_lp4b #(.SEED(SEED + 20), .AP(0)) mb(
 	.clk(clk), .busy(b_busy), .bcnt(b_bc), .addr(b_addr), .dout(b_q), .dout_ready(b_rdy), .rd(b_rd), .din(b_d), .be(b_be), .we(b_we));
 `else
 mm_ddr_model #(.NAME("DDRAM2"), .SEED(SEED + 20), .BUSY_PCT(15)) mb(.clk(clk), .busy(b_busy), .bcnt(b_bc),
-	.addr(b_addr), .dout(b_q), .dout_ready(b_rdy), .rd(b_rd), .din(b_d), .be(b_be), .we(b_we), .hold(1'b0));
+	.addr(b_addr), .dout(b_q), .dout_ready(b_rdy), .rd(b_rd), .din(b_d), .be(b_be), .we(b_we), .hold(1'b0), .lose(lose));
 `endif
 
 integer errors = 0;
@@ -265,7 +265,7 @@ always @(posedge clk) if (!reset_n) begin
 	if (dmaCS) svd[di[9:0]] = 0;
 	if (m2_we) sv2[mi] = 0;
 end
-integer n, t_q, stops = 0;
+integer n, t_q, stops = 0, reboots = 0;
 initial begin
 	fbcheck(0); fbcheck({WLO, 3'b000} - 1); fbcheck({WLO, 3'b000}); fbcheck({WLO, 3'b000} + 32'h1234);
 	fbcheck({WLO, 3'b000} + `MM_DDR_RTG_OFS); fbcheck({WHI, 3'b000} - 8); fbcheck({WHI, 3'b000}); fbcheck(32'hFFFF_FFF8);
@@ -289,6 +289,16 @@ initial begin
 			reset_n <= 0; repeat (32) @(posedge clk);
 			stop = 1; reset_n <= 1; a_hold <= 0; repeat (400) @(posedge clk); stop = 0;
 		end
+`ifndef MISTER_DE25_DDRAM2_LL
+		if (n % 8 == 1) begin   // a warm reboot: RESET for long, and the ports lose the words of a waiting read
+			if (n % 16 == 1) while (mb.owed == 0) @(posedge clk);
+			else begin a_hold <= 1; while (!(dut.split.owed != 0 && !dut.split.rside)) @(posedge clk); a_hold <= 0; while (ma.owed == 0) @(posedge clk); end
+			reboots = reboots + 1; stop = 1;
+			shell_rst <= 1; reset_n <= 0; lose <= 1; repeat (60) @(posedge clk);
+			lose <= 0; repeat (5000) @(posedge clk);
+			shell_rst <= 0; reset_n <= 1; repeat (400) @(posedge clk); stop = 0;
+		end
+`endif
 		// a region switch: quiesce, drained, (the clock moves), the reset_d pulse when the switch resets the core
 		if (n % 3 == 0) begin stop = 1; repeat (3000) @(posedge clk); end
 		quiesce <= 1; quiesces = quiesces + 1; t_q = 0;
@@ -316,6 +326,10 @@ initial begin
 		long_ops, dma_ops, dma_checks, dma_seen, stops);
 	$display("minimig_split: resets at any moment %0d: %0d with a DDRAM2 command waiting, %0d with words owed, %0d with one held for DDRAM", cuts, cut_wait, cut_owed, cut_hold);
 	if (cuts < 4 || cut_wait < 2 || cut_owed < 1 || cut_hold < 1) fail("too few resets in the middle of a transfer");
+`ifndef MISTER_DE25_DDRAM2_LL
+	$display("minimig_split: warm reboots inside a read %0d", reboots);
+	if (reboots < 4) fail("too few warm reboots");
+`endif
 `ifdef MISTER_DE25_DDRAM2_LL
 	$display("minimig_split: reads across a 4 KiB page %0d, words given while BUSY %0d", b_page, b_brdy);
 	if (b_page < 50 || b_brdy < 1) fail("no read across a page, or no word while BUSY");

@@ -49,6 +49,7 @@ module ddram_ctrl
 	input             quiesce,
 	output            ddr_idle,
 `ifdef MISTER_DE25_DDRAM2
+	input             port_rst,       // emu's RESET, any clock: the one reset that the two ports see too
 	// fast RAM on the fabric-side LPDDR4 (de25/SPEC.md 4.3): the CPU's and chip DMA's port B
 	output            DDRAM2_CLK,
 	input             DDRAM2_BUSY,
@@ -440,9 +441,11 @@ wire  [7:0] a0_bcnt, a0_be;
 wire        a0_rd, a0_we, a0_busy, a0_dout_ready;
 wire [63:0] a0_din;
 `ifdef MISTER_DE25_DDRAM2
+reg   [1:0] port_rst_s = 2'b00;
+always @(posedge sysclk) port_rst_s <= {port_rst_s[0], port_rst};
 de25_ddram_split #(.A_LO(`MM_DDR_WIN_LO), .A_HI(`MM_DDR_WIN_LO + `MM_DDR_WIN_WORDS)) split
 (
-	.clk(sysclk), .rst(1'b0),
+	.clk(sysclk), .rst(port_rst_s[1]),
 	.m_addr(ram_addr), .m_burstcnt(ram_bcnt), .m_busy(ram_busy), .m_dout(ram_dout), .m_dout_ready(ram_dout_ready),
 	.m_rd(ram_rd), .m_din(ram_din), .m_be(ram_be), .m_we(ram_we),
 	.a_addr(a0_addr), .a_burstcnt(a0_bcnt), .a_busy(a0_busy), .a_dout(DDRAM_DOUT), .a_dout_ready(a0_dout_ready),
@@ -904,11 +907,23 @@ wire       b_rd = 1'b0, b_we = 1'b0, b_rv = 1'b0;
 wire [7:0] b_bc = 8'd0;
 `endif
 wire       a_rd = DDRAM_RD & ~DDRAM_BUSY, a_we = DDRAM_WE & ~DDRAM_BUSY;
+`ifdef MISTER_DE25_DDRAM2
+// a warm reboot: the ports lost what they owed. The split's rule: 4096 clocks of RESET with nothing moving
+reg [12:0] p_still = 0;
+wire       p_move  = a_rd | a_we | DDRAM_DOUT_READY | b_rd | b_we | b_rv;
+wire       p_lost  = p_still[12] & port_rst_s[1] & ~p_move;
+always @(posedge sysclk) p_still <= (~port_rst_s[1] | p_move) ? 13'd0 : p_still + {12'd0, ~p_still[12]};
+`endif
 always @(posedge sysclk) begin
 	owe_a <= owe_a + (a_rd ? DDRAM_BURSTCNT : 8'd0) - DDRAM_DOUT_READY;
 	owe_b <= owe_b + (b_rd ? b_bc : 8'd0) - b_rv;
 	if(a_we) wl_a <= |wl_a ? wl_a - 1'd1 : DDRAM_BURSTCNT - 1'd1;
 	if(b_we) wl_b <= |wl_b ? wl_b - 1'd1 : b_bc - 1'd1;
+`ifdef MISTER_DE25_DDRAM2
+	if(p_lost) begin
+		owe_a <= 0; owe_b <= 0; wl_a <= 0; wl_b <= 0;
+	end
+`endif
 	idle_r <= quiesce_s[1] & ~ram_rd & ~ram_we & (state == 3'd0) & ~q2_v & ~|m2_wleft & ~hs_waitrequest &
 	          ~|owe_a & ~|owe_b & ~|wl_a & ~|wl_b;
 end

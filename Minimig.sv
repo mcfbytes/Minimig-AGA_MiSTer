@@ -799,6 +799,7 @@ ddram_ctrl ram2
 	.quiesce      (mm_quiesce      ),
 	.ddr_idle     (mm_ddr_idle     ),
 `ifdef MISTER_DE25_DDRAM2
+	.port_rst     (RESET           ),
 	.DDRAM2_CLK   (DDRAM2_CLK      ),
 	.DDRAM2_BUSY  (DDRAM2_BUSY     ),
 	.DDRAM2_BURSTCNT(DDRAM2_BURSTCNT),

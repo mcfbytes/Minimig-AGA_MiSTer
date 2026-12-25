@@ -235,6 +235,17 @@ a Verilator elaboration of `de25_top` with the qsf's macros (no error, no implic
 **Board test:** ddrlat's figures with these options; SysInfo and a memory benchmark in 68000 and 68020 modes against the
 DE10; a CD32 title that loads to fast RAM; an RTG copy from fast RAM; twenty PAL/NTSC switches with fast RAM in use.
 
+## Framework 206dc07, 2026-12-24 (not built, not run on a board)
+
+- Same function on the merged framework: no new lane is on, the disks keep this core's own write lane, and the SDRAM
+  capture settings are as they were.
+- **A warm reboot inside a DDRAM read no longer blocks the ports.** The ports lose the words they owe then. `ddram_ctrl` has
+  a new input, `port_rst`: emu's `RESET`, not the core's reset, because only `RESET` reaches the ports as well. The splitter
+  and the `ddr_idle` counters clear on it after 4096 clocks with nothing moving. The counters are this core's own: with
+  only the splitter's reset connected, the next region switch waited for ever.
+- A reset of the core alone (`reset_d`) inside a read was fixed in 59a0946; the words still come, so it clears nothing here.
+- `tb/de25/minimig_split.sh` has the warm reboots, and a planted fault for each half.
+
 ## DE10 (Quartus 17.0.2 Lite)
 
 The branch at 596d36c was compiled with `quartus_sh --flow compile Minimig` in `theypsilon/quartus-lite-c5:17.0.2`,

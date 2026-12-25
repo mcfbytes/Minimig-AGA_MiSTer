@@ -20,7 +20,8 @@ module mm_ddr_model #(
 	input      [63:0] din,
 	input       [7:0] be,
 	input             we,
-	input             hold          // a long hold from the bench (the scaler's turn)
+	input             hold,         // a long hold from the bench (the scaler's turn)
+	input             lose          // a warm reboot: the port forgets the words it owes and an open write burst
 );
 integer errors = 0, rd_cmds = 0, rd_words = 0, wr_beats = 0, owed = 0, seed = SEED;
 reg [63:0] mem [0:65535];
@@ -72,5 +73,6 @@ always @(posedge clk) begin
 		dout <= mem[ra[15:0]]; dout_ready <= 1'b1; ra = ra + 1; left = left - 1; rd_words = rd_words + 1; owed = owed - 1;
 	end
 	busy_r <= ($unsigned($random(seed)) % 100) < BUSY_PCT;
+	if (lose) begin qh = qt; left = 0; owed = 0; wleft = 0; dout_ready <= 1'b0; busy_r <= 1'b1; end
 end
 endmodule
