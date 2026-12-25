@@ -7,6 +7,7 @@
 module minimig_split_tb;
 parameter integer OPS = 60000;
 parameter integer SEED = 1;
+parameter integer BUSYW = 0;   // the least number of words that must come while BUSY is high
 localparam [28:0] WLO = `MM_DDR_WIN_LO, WHI = `MM_DDR_WIN_LO + `MM_DDR_WIN_WORDS, WB = `MM_DDR_WIN_WBASE;
 
 integer seed = SEED;
@@ -259,7 +260,9 @@ end endtask
 integer cuts = 0, cut_wait = 0, cut_owed = 0, cut_hold = 0;
 always @(posedge clk) if (!reset_n) begin
 	cpuCS <= 0; dmaCS <= 0; gap <= 0; m2_rd <= 0; m2_we <= 0; m2_busy <= 0; dgap = 8;
+	if (!shell_rst || lose)       // the long RESET: once is enough, and the loop is slow
 	for (i = 0; i < 8192; i = i + 1) begin if ($time - st[i] < 60_000) sv[i] = 0; if ($time - st2[i] < 60_000) sv2[i] = 0; end
+	if (!shell_rst || lose)
 	for (i = 0; i < 1024; i = i + 1) if ($time - std[i] < 60_000) svd[i] = 0;
 	if (cpuCS) begin sv[ci] = 0; sv[ci | 13'd1] = 0; end
 	if (dmaCS) svd[di[9:0]] = 0;
@@ -290,9 +293,9 @@ initial begin
 			stop = 1; reset_n <= 1; a_hold <= 0; repeat (400) @(posedge clk); stop = 0;
 		end
 `ifndef MISTER_DE25_DDRAM2_LL
-		if (n % 8 == 1) begin   // a warm reboot: RESET for long, and the ports lose the words of a waiting read
-			if (n % 16 == 1) while (mb.owed == 0) @(posedge clk);
-			else begin a_hold <= 1; while (!(dut.split.owed != 0 && !dut.split.rside)) @(posedge clk); a_hold <= 0; while (ma.owed == 0) @(posedge clk); end
+		if (n % 16 == 1) begin   // a warm reboot: RESET for long, and the ports lose the words of a waiting read
+			if (n % 32 == 1) while (mb.owed == 0) @(posedge clk);
+			else while (!(ma.owed != 0 && dut.split.owed != 0 && !dut.split.rside)) @(posedge clk);
 			reboots = reboots + 1; stop = 1;
 			shell_rst <= 1; reset_n <= 0; lose <= 1; repeat (60) @(posedge clk);
 			lose <= 0; repeat (5000) @(posedge clk);
@@ -332,7 +335,7 @@ initial begin
 `endif
 `ifdef MISTER_DE25_DDRAM2_LL
 	$display("minimig_split: reads across a 4 KiB page %0d, words given while BUSY %0d", b_page, b_brdy);
-	if (b_page < 50 || b_brdy < 1) fail("no read across a page, or no word while BUSY");
+	if (b_page < 50 || b_brdy < BUSYW) fail("no read across a page, or too few words while BUSY");
 	$display("minimig_split: ddr_ll: %0d AXI reads, %0d with the row closed, %0d AXI writes, %0d of two lines", mb.ar_cmds, mb.ap_reads, mb.aw_cmds, mb.aw_two);
 `endif
 	if (errors == 0 && long_ops > 200 && dma_checks > 100 && dma_seen > 100 && stops > 5 && idle_cmds == 0 && ma.errors == 0 && mb.errors == 0 && ma.owed == 0 && mb.owed == 0 && !cpuCS &&

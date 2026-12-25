@@ -14,7 +14,7 @@ reg  [28:1] a = 0; reg cs = 0; reg [1:0] st = 1; reg [15:0] wd = 0; wire [15:0] 
 wire busy, dv, rd, we; wire [7:0] bc, be; wire [28:0] ad; wire [63:0] dout, din;
 ddram_ctrl dut(.sysclk(clk), .reset_n(reset_n), .cache_rst(reset_n), .cache_inhibit(1'b0), .cpu_cache_ctrl(4'b0001), .dcache_sw_en(1'b1),
 	.DDRAM_CLK(), .DDRAM_BUSY(1'b0), .DDRAM_BURSTCNT(), .DDRAM_ADDR(), .DDRAM_DOUT(64'd0), .DDRAM_DOUT_READY(1'b0), .DDRAM_RD(),
-	.DDRAM_DIN(), .DDRAM_BE(), .DDRAM_WE(), .quiesce(1'b0), .ddr_idle(),
+	.DDRAM_DIN(), .DDRAM_BE(), .DDRAM_WE(), .quiesce(1'b0), .ddr_idle(), .port_rst(1'b0),
 	.DDRAM2_CLK(), .DDRAM2_BUSY(busy), .DDRAM2_BURSTCNT(bc), .DDRAM2_ADDR(ad), .DDRAM2_DOUT(dout), .DDRAM2_DOUT_READY(dv),
 	.DDRAM2_RD(rd), .DDRAM2_DIN(din), .DDRAM2_BE(be), .DDRAM2_WE(we),
 	.mem2_address(29'd0), .mem2_burstcount(8'd1), .mem2_read(1'b0), .mem2_readdata(), .mem2_readdatavalid(), .mem2_writedata(64'd0),

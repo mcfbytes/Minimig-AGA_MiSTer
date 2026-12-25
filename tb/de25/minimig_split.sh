@@ -12,7 +12,7 @@ run() {
 	if command -v iverilog >/dev/null 2>&1; then sh -c "$1"
 	else docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" "${DE25_TB_IMAGE:-de25-tb-iv:local}" sh -c "$1"; fi
 }
-ops=60000; [ "${1:-}" != quick ] || ops=12000
+ops=60000; [ "${1:-}" != quick ] || ops=24000
 SRC="tb/de25/minimig_split_tb.sv tb/de25/minimig_ddr_model.sv rtl/cpu_cache_new.v rtl/A2065/a2065_ddram_arbiter.v rtl/sim/system/sim_lib/dpram.sv sys/de25/de25_ddram_split.sv de25/rtl/minimig_ddr_win.sv"
 D="-DMISTER_DE25 -DMISTER_DE25_DDRAM2 -I."
 # the low-latency port as Minimig_DE25.qsf sets it
@@ -32,6 +32,10 @@ bench map rtl/ddram_ctrl.v "" || fail=1
 bench moved rtl/ddram_ctrl.v "$MOVED -P minimig_split_tb.SEED=3" || fail=1
 [ "$ops" -lt 20000 ] || ops=20000   # the port's fast clock makes these runs slow
 bench ll rtl/ddram_ctrl.v "$LL $LLSRC sys/de25/ddr_ll.sv" || fail=1
+# ddr_ll's BUSY only answers a command, so a word under BUSY is chance (0 or 1 a run); a copy whose BUSY also rises alone gives 4 or 5
+sed 's/((c_read | c_write) & (wblk | (in_b ? rd_try : rblk)))/(wblk | (in_b ? rd_try : rblk))/' sys/de25/ddr_ll.sv > "$out/ll_busy.sv"
+if cmp -s sys/de25/ddr_ll.sv "$out/ll_busy.sv"; then echo "FAIL ll_busy: the edit matched nothing"; fail=1
+else bench ll_busy rtl/ddram_ctrl.v "$LL $LLSRC $out/ll_busy.sv -P minimig_split_tb.BUSYW=1" || fail=1; fi
 if [ "${1:-}" != quick ]; then
 	bench ll_s5 rtl/ddram_ctrl.v "$LL $LLSRC sys/de25/ddr_ll.sv -P minimig_split_tb.SEED=5" || fail=1
 	bench ll_moved rtl/ddram_ctrl.v "$MOVED $LL $LLSRC sys/de25/ddr_ll.sv -P minimig_split_tb.SEED=3" || fail=1
