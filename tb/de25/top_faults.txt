@@ -13,6 +13,7 @@ gate_fab_open|x50|de25/de25_top.sv|s@\.ena(fab_clk_en & ~ninit_done)@.ena(~ninit
 shell_rst_without_h2f|x50|de25/de25_top.sv|s@\.src(ninit_done | h2f_reset)@.src(ninit_done)@
 fab_clk_en_cleared_by_h2f|x50|de25/de25_top.sv|s@if (ninit_done) fab_clk_en <= 1'b0;@if (ninit_done || h2f_reset) fab_clk_en <= 1'b0;@
 fab_rst_without_release|z50|sys/de25/sys_top_de25.sv|s@wire fab_src = ninit_done | ~hps_rst_n | ~fabric_release;@wire fab_src = ninit_done | ~hps_rst_n;@
+released_before_the_hold_ends|x50|sys/de25/sys_top_de25.sv|s@^assign released = fabric_release & ~rst_lw & init_done;@assign released = fabric_release \& ~rst_lw;@
 latch_never_releases|x50|sys/de25/sys_top_de25.sv|s@if(resetd==2 && resetd2==0) reset_req <= 0;@@
 clk_100_on_v16|x50|sys/de25/sys_top_de25.sv|s@wire        clk_100_bus = 1'b0;@wire        clk_100_bus = clk_lw;@
 fb_caps_bit_off|v50|sys/de25/sys_top_de25.sv|s@ | (32'd1 << `DE25_CAP_HDMI)@@

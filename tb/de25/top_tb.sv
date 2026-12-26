@@ -29,7 +29,8 @@
 //      and a window store is dropped; FABRIC_CTRL and SHELL_STAT.released read 0; GPI's runtime view already shows
 //      bits 25 and 24 (the firewall is in the bitstream), 22 and 31 clear; the directory reads 0xDEADBEEF and a pad
 //      store is answered and dropped
-//   4  RELEASE: a store of 1 to FABRIC_CTRL, then SHELL_STAT.released; a store of 0 leaves it set
+//   4  RELEASE: a store of 1 to FABRIC_CTRL, then SHELL_STAT.released; a store of 0 leaves it set. A mount and a
+//      download sent as soon as released reads 1 reach the core with its RESET low (after every release)
 //   5  GPO = {1, 0, ...}: the I/O view, and the reset latch's release (GPO[31:30] 00 -> 10); STATUS bit 1
 //   6  GPI bits 25 (the firewall is present), 24 (its write machine idle), 19:18 (io_ver 1), 31 (0)
 //   7  the stock four-phase handshake (data, strobe up, ack up, strobe down, ack down, reply) on the UIO select:
@@ -38,7 +39,7 @@
 //   8  the LW host enable: ENABLE quiet (the store of step 3 was dropped), OPEN 0, a pad store dropped (nothing at
 //      the core, ENABLE.stale), the key stored, OPEN polled for the PAD entry, ENABLE.en and GPI bit 22
 //   9  the directory: MAGIC, VERSION, LAYOUT, COUNT = 2, WIN_BASE, WIN_SIZE; entry 0 PAD, entry 1 EVT
-//  10  the core leaves reset INIT_HOLD window cycles after the release; the PAD block: a digital store reaches
+//  10  the core is out of reset; the PAD block: a digital store reaches
 //      joystick_0 on clk_sys, a second replaces it, a stick store reaches joystick_l_analog_0, and a pad store
 //      between a pair word and its strobe: both complete, PAIR_STAT.ovf 0
 //  11  a warm reboot (h2f_reset pulsed): the shell answers after it; FABRIC_CTRL and SHELL_STAT.released read 0; the
@@ -240,7 +241,7 @@ end
 localparam [28:0] FB = 29'h1_2000, CAPS = 29'h1_0008, SAVE = 29'h1_0024;
 localparam [28:0] SH = 29'h1_0000, STAT = 29'h1_000C, FCTRL = 29'h1_0014, TICKS = 29'h1_0018, GPO = 29'h1_0100, GPI = 29'h1_0104, STATUS = 29'h1_0108, PSTAT = 29'h1_0114,
                   PMAGIC = 29'h1_011C, WIN = 29'h4_0000;
-localparam [31:0] IOVIEW = 32'h8000_0000, UIO = 32'h0010_0000, STROBE = 32'h0002_0000;
+localparam [31:0] IOVIEW = 32'h8000_0000, UIO = 32'h0010_0000, FIO = 32'h0004_0000, STROBE = 32'h0002_0000;
 
 integer fails = 0;
 task automatic expect32(input string what, input [31:0] got, input [31:0] want);
@@ -931,17 +932,48 @@ task automatic io_view_and_conf_str(input string pass);
 	end
 endtask
 
+// a host that sends a mount and a download at once: clk_sys cycles of either at the core, and those under RESET
+integer mnt_n = 0, mnt_rst = 0, dl_n = 0, dl_rst = 0;
+always @(posedge dut.sys_top.clk_sys) begin
+	if (|dut.sys_top.emu.hps_io.img_mounted === 1'b1) begin
+		mnt_n = mnt_n + 1; if (dut.sys_top.reset !== 1'b0) mnt_rst = mnt_rst + 1;
+	end
+	if (dut.sys_top.emu.hps_io.ioctl_download === 1'b1) begin
+		dl_n = dl_n + 1; if (dut.sys_top.reset !== 1'b0) dl_rst = dl_rst + 1;
+	end
+end
+task automatic send_at_once(input string pass);
+	reg [31:0] g, b;
+	reg [15:0] r;
+	begin
+		mnt_n = 0; mnt_rst = 0; dl_n = 0; dl_rst = 0;
+		rd(GPO, g); b = g | IOVIEW;
+		wr(GPO, b);
+		spi_w(b | UIO, 16'h001C, r); spi_w(b | UIO, 16'h0001, r); wr(GPO, b);
+		expect1({pass, "a mount sent at once reaches hps_io"}, mnt_n > 0, 1'b1);
+		expect32({pass, "its clk_sys cycles under the core's RESET"}, mnt_rst, 32'd0);
+`ifndef MISTER_OCRAM_FIO   // with the download player the serial command is not the lane in use
+		spi_w(b | FIO, 16'h0053, r); spi_w(b | FIO, 16'h0001, r); wr(GPO, b); repeat (20) @(posedge CLOCK2_50);
+		spi_w(b | FIO, 16'h0053, r); spi_w(b | FIO, 16'h0000, r); wr(GPO, b);
+		expect1({pass, "a download sent at once reaches hps_io"}, dl_n > 0, 1'b1);
+		expect32({pass, "its clk_sys cycles under the core's RESET"}, dl_rst, 32'd0);
+`endif
+		wr(GPO, g);
+	end
+endtask
+
 task automatic release_fabric(input string pass);
 	begin
 		wr(FCTRL, 32'd1);
 		n0 = 0; d = 0;
 		while (!d[2]) begin
 			rd(STAT, d); n0 = n0 + 1;
-			if (n0 > 100) begin $display("FAIL %sSHELL_STAT.released never set", pass); $finish(1); end
+			if (n0 > 2000) begin $display("FAIL %sSHELL_STAT.released never set", pass); $finish(1); end
 		end
 		$display("  ok %sSHELL_STAT.released after the RELEASE store (%0d reads)", pass, n0);
 		// the first access after SHELL_STAT.released reads 1 is served by the window (its domain is out of reset)
 		rd(WIN + 'h00, d); expect32({pass, "the window answers the first access after STAT.released"}, d, 32'h5244574C);
+		send_at_once(pass);
 		rd(FCTRL, d);    expect32({pass, "FABRIC_CTRL reads back RELEASE"}, d, 32'd1);
 		wr(FCTRL, 32'd0);
 		rd(FCTRL, d);    expect32({pass, "FABRIC_CTRL after a store of 0 (sticky)"}, d, 32'd1);
@@ -1415,6 +1447,8 @@ initial begin
 	wr(GPO, IOVIEW | OC_RUN);
 	oc_wait(OC_ARMED, 2000, k);
 	expect1("OCRAM: a run for the warm reboot, ARMED", k[0], 1'b1);
+	// not while a response is owed: the master would wait for it and raise no VALID
+	while (dut.hps.o_aw | dut.hps.o_ar) @(negedge dut.clk_f2h);
 	dut.hps.ocram_stall = 1'b1;
 	k = 0;
 	while (!(dut.ocram_awvalid === 1'b1 || dut.ocram_arvalid === 1'b1) && k < 100000) begin
