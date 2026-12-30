@@ -392,7 +392,7 @@ its PLL's reference), and the key debouncer (a sample every 100,002 cycles, `btn
 
 ## The video path (`MISTER_DE25_VIDEO`)
 
-- `ascal` is upstream's file, unedited: scratch at core `0x1E00_0000` (CPU `0x9E00_0000`), `RAMSIZE` 8 MiB, so it
+- `ascal` is upstream's file but for `OHRESC` (its output counters): scratch at core `0x1E00_0000` (CPU `0x9E00_0000`), `RAMSIZE` 8 MiB, so it
   uses `[0x9E00_0000, 0x9F80_0000)` (three buffers; `tb/de25/ascal_ddr_tb.sv` and the top bench's F2SDRAM model
   assert every write inside it). A larger `RAMSIZE` needs that much more of BR's `mister-scaler` region below
   `0xA000_0000`: 3 x `RAMSIZE` from `0x9E00_0000` must stay below the framebuffer and inside `ddr_axi4`'s window.

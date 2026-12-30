@@ -3,9 +3,10 @@
 
 What it is: [docs/DE25-DISK.md](../../docs/DE25-DISK.md).
 
-The bench `tb/de25/disk.sh` passes in every arm and every planted fault turns its arm red (2026-12-24, Icarus 12). Lint
-(Verilator `-Wall`, VDNUM 1, 2 and 10, WIDE 0 and 1) and elaboration pass, alone and in `de25_top` with the template core, also
-beside the download, UIO and events tiers. **No Quartus build and no board run has been made.**
+The bench `tb/de25/disk.sh` passes in all 14 arms and each of the 26 planted faults turns its arm red (2026-12-29, Icarus 12). `top.sh`'s
+run `d50` passes, and the shell's lint has no error with or without the link's block commands.
+Two cores were built with Quartus with and without the lane (docs/DE25-DISK.md, "Cost"). **No board run has been made, and no released
+Main serves the lane.**
 
 `disk.sh run` takes 25 to 40 minutes of one CPU and `disk.sh F` 15 to 25: name arms or faults to split them over machines.
 
@@ -22,8 +23,7 @@ with the lane built and no disk.
 ## 2. Runs owed, in this order
 
 1. `tb/static.sh` needs a configuration with this macro (its check of the lwx names and of the addresses).
-2. A Quartus build of one core, with and without the macro: ALMs, and timing of the three crossings.
-   Then a core whose `.sdc` names `hps_io|` registers (Jaguar or CoCo3): the same collections, none empty, in both builds.
+2. A Quartus build of a core whose `.sdc` names `hps_io|` registers (Jaguar or CoCo3): the same collections, none empty, in both builds.
    `de25_lw.sdc` finds the crossing cells by name patterns that these cells follow; check in the report that no crossing path is untimed or missed.
 3. The board, before Main's code is written:
 
@@ -43,7 +43,6 @@ transfer, a real core's buffer, the EVT ring full from other sources, and the 64
 
 ## 3. Risks
 
-- The estimate of 700 ALMs may be far off.
-- Rule 3 for Main (answer every DREQ) is new. A handler that forgets it stops all of the core's drives until the unbind.
+- Rule 3 for Main (answer every DREQ) is new. A handler that forgets it stops all of the core's drives until the session ends.
 - `hps_io.sv` is a shared file. Its block signals now go through the macro `LW_SD`, so an upstream change to those lines needs a merge by hand.
 - No record was found of the mailbox's rings carrying traffic on this board. That comes before this lane.

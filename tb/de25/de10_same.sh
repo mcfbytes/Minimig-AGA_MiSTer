@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The DE10 text of the shared files. Rule A (stock DE10, no MISTER_LW* or MISTER_OCRAM*, is upstream d6324f2's
+# The DE10 text of the shared files. Rule A (stock DE10, no MISTER_LW* or MISTER_OCRAM*, is upstream 811fc6e's
 # token stream) is tb/offstate.sh's job. Rule B: the DE10+LW/OCRAM stream differs from the base (fcdd6ff) only by
 # an entry in tb/de25/de10_same.allow, each a correctness fix or a guard, the same text on both boards, with a
 # bench case that fails before and passes after, the normal path unchanged and an owner signoff. Every Verilog file
@@ -15,15 +15,24 @@
 # text, so every set holds them undefined: a build that sets none of them must read the base's stream, and a NOTE names
 # the files that test one. A macro the base never names, not listed there and not MISTER_DE25*, fails: a change cannot
 # hide behind a new name. tb/de25/de10_same_faults.sh plants changes that must fail.
+# A file upstream has changed since the base, and that is upstream's (811fc6e) byte for byte, is upstream's text and left out.
 # usage: tb/de25/de10_same.sh [BASE]   (default fcdd6ff, the revision the DE25 work was cut from)
 # env:   DE25_TB_OUT (default tb/out/de25; two runs at once need one each, they share scratch files); DE25_TB_IMAGE as tb/de25/top.sh, when the host has no iverilog
 set -eu
 cd "$(dirname "$0")/../.."
 BASE=${1:-fcdd6ff}
+UP=811fc6e
 O=${DE25_TB_OUT:-tb/out/de25}
 B="$O/base-$BASE"
 if [ -z "${DE25_TB_INNER:-}" ]; then
 	files=$(git diff --name-only "$BASE" -- '*.v' '*.sv' '*.vh' ':!de25' ':!sys/de25' ':!tb')
+	keep=
+	for f in $files; do
+		if git show "$UP:$f" 2>/dev/null | cmp -s - "$f"; then echo "ok   $f: upstream $UP's, byte for byte"
+		else keep="$keep$f
+"; fi
+	done
+	files=$keep
 	rm -rf "$B" && mkdir -p "$B"
 	# the base's whole sys/ and the changed files it has: their `include "sys/..." resolve in the base tree
 	old=$(for f in $files; do git cat-file -e "$BASE:$f" 2>/dev/null && echo "$f"; done || :)

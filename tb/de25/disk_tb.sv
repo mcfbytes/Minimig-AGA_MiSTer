@@ -31,7 +31,8 @@ parameter integer HPS   = 15625;     // clk_sys's half period, ps
 parameter integer DLY   = 2;         // the buffer's read delay in clocks, WGAP - 2 at most
 parameter integer LAT   = 9;         // the RAM's answer in clk cycles; a random 0-3 is added
 parameter integer SEED  = 1;
-parameter integer PART  = 0;         // a share of a long arm. 1: cases 1-5; 2: 1, 7 and 6's first half; 3: 1 and 6's second
+parameter integer PART  = 0;         // a share of a long arm. 1: cases 1-5; 2: 1, 7 and 6's first half; 3: 1 and 6's second;
+                                     // 4: 1 and 8, with the events tier and a reader on consumer port 0; 5: 1-4 and 9; 6: 1 and 8h
 parameter integer STOP  = 0;         // 1: end at the first failure (disk.sh F)
 
 `ifdef MISTER_OCRAM_DISK_GAP
@@ -150,8 +151,15 @@ hps_io #(.CONF_STR("DSK;;"), .WIDE(WIDE), .VDNUM(VD), .BLKSZ(BLKSZ)) dut_io
 (
 	.clk_sys(clk_sys), .HPS_BUS(bus), .EXT_BUS(ext),
 	.sd_lba(lba), .sd_blk_cnt(cnt), .sd_rd(rd), .sd_wr(wr), .sd_ack(ack),
-	.sd_buff_addr(ba), .sd_buff_dout(bd), .sd_buff_din(din), .sd_buff_wr(bw)
+	.sd_buff_addr(ba), .sd_buff_dout(bd), .sd_buff_din(din), .sd_buff_wr(bw), .img_mounted(mnt)
 );
+wire [VD-1:0] mnt;
+reg  [VD-1:0] mnt_d = 0;
+integer       n_mnt = 0, n_mntack = 0;       // mount notices the core saw; those under the slot's own acknowledge
+always @(posedge clk_sys) begin
+	mnt_d <= mnt;
+	if (|(mnt & ~mnt_d)) begin n_mnt = n_mnt + 1; if (|(mnt & ack)) n_mntack = n_mntack + 1; end
+end
 
 initial dut_io.uio_block.b_wr = 3'd0;  // as the FPGA powers up; upstream's text gives it no initial value
 
@@ -168,12 +176,12 @@ reg  [31:0] rdata = 0;
 hps_ocram_master master
 (
 	.clk(clk), .hps_rst_n(hrst_n), .gp_out(gpo),
-	.c0_req(1'b0), .c0_we(1'b0), .c0_off(16'd0), .c0_wdata(32'd0), .c0_ok(c_ok), .c0_rdata(c_rdata),
+	.c0_req(m_req), .c0_grant(m_grant), .c0_done(m_done), .c0_we(1'b0), .c0_off(16'h0018), .c0_wdata(32'd0), .c0_ok(c_ok), .c0_rdata(c_rdata),
 	.s_live(s_live), .s_tick(s_tick), .c0_rest(1'b1), .c0_fault(1'b0), .c0_mid(1'b0), .c0_open(1'b0),
 	.osd_rows(16'd0), .osd_deepest(16'd0), .evt_stop(evt_stop), .c0_sfault(1'b0), .c0_smid(1'b0), .c0_sbind(3'd0),
 	.c0_wide(1'b0), .rq_post(1'b0), .rq_lba(32'd0), .c0_mfault(1'b0), .c0_mmid(1'b0), .m_post(1'b0), .m_write(1'b0),
 	.m_arg(8'd0), .m_len(11'd0), .m_lba(32'd0), .m_wv(1'b0), .m_wd(32'd0), .f_tail(16'd0), .c0_ffault(1'b0),
-	.c0_fmid(1'b0), .e_v(1'b0), .e_d(42'd0), .p_post(1'b0), .p_arg(8'd0), .p_n(11'd0), .p_wv(1'b0), .p_wd(32'd0),
+	.c0_fmid(1'b0), .e_ask(e_ask), .e_v(e_v), .e_d({2'd3, 8'd0, 16'd0, e_n}), .p_post(1'b0), .p_arg(8'd0), .p_n(11'd0), .p_wv(1'b0), .p_wd(32'd0),
 	.dk_rest(dk_rest), .dk_fault(dk_fault), .dk_mid(dk_mid), .dk_bound(dk_bound), .dk_req(dk_req), .dk_we(dk_we),
 	.dk_off(dk_off), .dk_wdata(dk_wdata), .dk_grant(dk_grant), .dk_done(dk_done), .dk_post(dk_post), .dk_hdr(dk_hdr),
 	.dk_wv(dk_wv), .dk_wd(dk_wd), .dk_start(dk_start), .dk_wtake(dk_wtake), .dk_pub(dk_pub), .dk_etail(dk_etail),
@@ -192,6 +200,29 @@ de25_disk lane_u
 	.e_head_nx(dk_ehead), .gp_view(gpo[31]), .gp_run(gpo[28]), .clk_sys(clk_sys), .f_lane(bus[218:132]),
 	.t_lane(bus[131:95])
 );
+
+// an events tier that always has one more RUMBLE, 20 us after it is asked, and a walker that always wants one more word
+wire        e_ask, m_grant, m_done;
+reg         e_on = 0, e_v = 0, e_p = 0, m_on = 0, m_req = 0, m_busy = 0;
+reg  [15:0] e_n = 0;
+integer     e_t = 0, m_n = 0, m_w = 0, m_max = 0;
+always @(posedge clk) begin
+	e_v <= 0; e_t <= e_t + 1;
+	if (e_ask) begin e_p <= 1; e_t <= 0; end
+	else if (e_p && e_on && e_t > 2000) begin e_v <= 1; e_n <= e_n + 1; e_p <= 0; end
+	m_w <= m_w + 1;
+	if (m_grant) m_req <= 0;
+	if (m_done) begin m_busy <= 0; m_n = m_n + 1; if (m_w > m_max) m_max = m_w; end
+	else if (m_on && !m_busy) begin m_busy <= 1; m_req <= 1; m_w <= 0; end
+end
+
+// the longest time under an acknowledge in which neither index the host can see moved (C_IDX[3], C_IDX[4])
+time        g_t = 0, g_max = 0;
+reg  [31:0] g_ix = 0;
+always @(posedge clk) begin
+	if (ack === 0 || g_ix !== {mem[39][15:0], mem[40][15:0]}) begin g_ix <= {mem[39][15:0], mem[40][15:0]}; g_t = $time; end
+	else if ($time - g_t > g_max) g_max = $time - g_t;
+end
 
 // a crossing launched while busy loses its word: docs/DE25-DISK.md says it cannot be
 always @(posedge clk) if (lane_u.x_word.s_go && lane_u.x_word.s_busy) fail("x_word launched while busy");
@@ -245,6 +276,8 @@ integer     h_wait = 0;              // ns before an answer
 integer     h_seg = 512;             // the largest DSEG
 integer     h_len = 0;               // an answer's words, 0: as asked
 integer     h_twait = 0;             // ns from a record read to its tail store
+reg         h_hold = 0;              // it reads a DREQ and answers nothing
+integer     n_ev = 0;                // the RUMBLE records it read
 reg         h_hoard = 0;             // it keeps the tails of a write's segments to itself
 reg  [15:0] h_skip = 0;              // the slots it has no answer for
 reg  [15:0] et = 0, h4 = 0;          // its EVT tail and ring 4 head
@@ -297,7 +330,7 @@ task h_record;
 			n_dreq = n_dreq + 1;
 			et = et + 3; mem[M_HIDX3] = et;
 			#(h_wait);
-			if (newer(0) || !s_live || h_stop) ;
+			if (newer(0) || !s_live || h_stop || h_hold) ;
 			else if (h_skip[d_st[5:2]]) begin n_skip = n_skip + 1; put4({8'h13, 4'd0, d_tag, 16'd0}); pub4; end
 			else if (d_st[1:0] == 2'b10) begin wn = 0; w_tag = d_tag; put4({8'h14, 4'd0, d_tag, 16'd0}); pub4; end
 			else h_answer;
@@ -319,6 +352,11 @@ task h_record;
 				checks = checks + 1;
 				n_wdone = n_wdone + 1;
 			end
+		end
+		else if ((PART == 4 || PART == 6) && h[31:24] == 8'h2A) begin
+			n_ev = n_ev + 1;
+			check("a RUMBLE, none lost", {h[15:0], mem['h1000 + ((et + 1) & 2047)][15:0]}, {16'd1, n_ev[15:0]});
+			et = et + 2; mem[M_HIDX3] = et;
 		end
 		else begin fail("an unknown record on the EVT ring"); host_on = 0; end
 	end
@@ -345,7 +383,7 @@ task dobind(input on);
 	begin
 		mem[M_HSEC] = on ? 8 : 0;
 		for (i = 0; i < 400000 && mem[M_CBIND][3] !== on; i = i + 1) #10;
-		check("C_BIND bit 3", mem[M_CBIND], on ? 8 : 0);
+		check("C_BIND bit 3", mem[M_CBIND] & ~32'h100, on ? 8 : 0);
 	end
 endtask
 
@@ -393,6 +431,14 @@ task lserve(output integer op);
 	end
 endtask
 
+// a mount notice as Main sends it: the size, then the slot; size 0 is an eject
+task mount(input integer s, input [15:0] size);
+	begin
+		ltx(1); word(16'h001D, l_r); word(size, l_r); word(0, l_r); word(0, l_r); word(0, l_r); ltx(0);
+		ltx(1); word(16'h001C, l_r); word(16'd1 << s, l_r); ltx(0);
+	end
+endtask
+
 ////////////////////////////////  the cases  ///////////////////////////////
 
 // the strobes of one read, first to last, as hps_io makes them
@@ -423,7 +469,7 @@ endtask
 reg [15:0] h4s;
 reg auto = 0;                        // the core drops slot 0's request at the acknowledge's fall
 always @(negedge clk_sys) if (auto && ack_d[0] && !ack[0]) begin rd[0] = 0; wr[0] = 0; end
-integer tmo, ok, op, i, j, k, n, n0, w0, a0;
+integer tmo, ok, op, i, j, k, n, n0, w0, a0, q0;
 time    t0;
 // a whole request; late: the clocks after the acknowledge's fall at which the core drops it, -1: at its rise
 task whole(input string what, input integer s, input wrq, input [31:0] l, input integer c, input integer late);
@@ -456,11 +502,17 @@ initial begin
 	hello(1);
 	check("C_CAPS bits 13 and 4", mem[M_CCAPS] & 32'h2010, 32'h2010);
 	check("C_RING[4]", mem[M_CRING4], 32'h38341C00);
-	tr_n = 0; ask(VD - 1, 0, 32'h0001_0203, 0); lserve(op); unask(VD - 1);
-	check("the link shows the read", op, 1);
-	trace("a read over the link", VD - 1, 32'h0001_0203, 1 << (BLKSZ + 5));
+	tr_n = 0; ask(VD - 1, 0, 32'h0001_0203, 0);
+	if (PART == 5) begin
+		sdstat; check("no link block arms: a request is not shown", l_st, 0);
+		ltx(1); word(16'h0017 | ((VD - 1) << 8), l_r); word(16'h1234, l_r); check("and 0x17 raises nothing", ack, 0); ltx(0);
+		check("C_CAPS bit 16", mem[M_CCAPS][16], 1); unask(VD - 1);
+	end
+	else begin lserve(op); unask(VD - 1); end
+	if (PART != 5) check("the link shows the read", op, 1);
+	if (PART != 5) trace("a read over the link", VD - 1, 32'h0001_0203, 1 << (BLKSZ + 5));
 
-	if (PART < 2) begin
+	if (PART < 2 || PART == 5) begin
 	$display("-- 2: reads and writes of every size, early and late drops");
 	dobind(1); host_on = 1;
 	sdstat; check("bound: the link shows none", l_st[1:0], 0);
@@ -549,7 +601,9 @@ initial begin
 	until_up(0, ok); unask(0); until_dn(0, ok);
 	trace("the one that counts", 0, 32'h600 + 19, 1 << (BLKSZ + 5));
 	host_on = 1;
+	end
 
+	if (PART < 2) begin
 	$display("-- 5: bind and unbind at any moment");
 	auto = 1;
 	for (j = 0; j < 12; j = j + 1) begin
@@ -570,7 +624,7 @@ initial begin
 	h_wait = 0;
 	end
 
-	if (PART != 1) begin
+	if (PART != 1 && PART < 4) begin
 	if (PART != 0) begin dobind(1); host_on = 1; auto = 1; end
 	$display("-- 6: the session dies in a transfer; the link finishes it");
 	for (j = (PART == 3) ? 20 : 0; j < ((PART == 2) ? 20 : 40); j = j + 1) begin
@@ -633,7 +687,7 @@ initial begin
 	until_dn(0, ok); trace("a read cut by ring 4's fault", 0, 32'h908, (CX + 1) << (BLKSZ + 5));
 	check("one acknowledge for the read", ack_up - a0, 1);
 	hello(16'h202); dobind(1); host_on = 1;
-	// a new host after one that died in a transfer (docs, state N): the link's round first, then the mount, then the bind
+	// a new host after one that died in a transfer (docs, "Cut transfers"): the link's round first, then the mount, then the bind
 	for (j = 0; j < 2; j = j + 1) begin
 		tr_n = 0; a0 = ack_up; i = ack_dn;
 		ask(0, j & 1, 32'h930 + j, CX); until_up(0, ok); unask(0); #3000 gpo[28] = 0; #5000;
@@ -679,6 +733,165 @@ initial begin
 	host_on = 0; err_at = M_HIDX4; err_n = 100; #400000 err_n = 0; err_at = -1;
 	check("C_STATE bit 12 after eight", mem[M_CSTATE][12], 1);
 	check("and the slots go back to the link", mem[M_CBIND][3], 0);
+	end
+
+	if (PART == 4) begin
+	mem[1] = 32'h100; dobind(1); host_on = 1; e_on = 1;
+	n = CX + 1; i = n << (BLKSZ + 5);                  // a request's words
+	$display("-- 8a: a mount and an eject on a bound slot with nothing open");
+	for (j = 0; j < 4; j = j + 1) begin
+		n0 = n_dreq; k = n_mnt; a0 = ack_up;
+		mount(0, (j & 1) ? 0 : 16'h1000);
+		repeat (300) @(negedge clk_sys);
+		check("8a: the core has the notice, no request, no acknowledge", {n_mnt - k == 1, n_dreq == n0, ack_up == a0}, 3'b111);
+		check("8a: the bind stands", mem[M_CBIND][3], 1);
+		whole("8a: a read after it", 0, 0, 32'hA00 + j, CX, -1);
+		whole("8a: a write after it", 0, 1, 32'hA10 + j, CX, -1);
+	end
+	$display("-- 8b: a mount on slot 0 while slot 1 has a transfer open");
+	op = 0;
+	for (j = 0; j < 12; j = j + 1) begin
+		repeat (300) @(negedge clk_sys);
+		tr_n = 0; a0 = ack_up; w0 = n_wdone; n0 = n_dreq; k = n_mnt;
+		ask(1, j & 1, 32'hB00 + j, CX); until_up(1, ok); unask(1);
+		#(rnd(i * S * ((j & 1) ? WGAP : GAP) * 2 * (HPS / 1000)));
+		if (ack[1]) op = op + 1;
+		mount(0, 16'h2000);
+		until_dn(1, ok); check("8b: it ends", ok, 1);
+		if (j & 1) check("8b: the write is whole", n_wdone - w0, 1); else trace("8b: the read", 1, 32'hB00 + j, i);
+		repeat (200) @(negedge clk_sys);
+		check("8b: one DREQ, one acknowledge, one notice", {n_dreq - n0 == 1, ack_up - a0 == 1, n_mnt - k == 1}, 3'b111);
+	end
+	check("8b: most notices fell into the transfer", op >= 6, 1);
+	$display("-- 8c: a mount on a slot whose DREQ is posted and unanswered");
+	h_hold = 1;
+	for (j = 0; j < 6; j = j + 1) begin
+		repeat (300) @(negedge clk_sys);
+		tr_n = 0; a0 = ack_up; w0 = n_wdone; n0 = n_dreq; h_hold = 1;
+		ask(0, j & 1, 32'hC00 + j, CX);
+		for (tmo = 0; tmo < 200000 && n_dreq == n0; tmo = tmo + 1) #10;
+		h4s = d_tag;
+		mount(0, 16'h3000);
+		if (j >= 4) begin unask(0); @(negedge clk_sys); if (j & 1) wr[0] = 1; else rd[0] = 1; end   // the core drops it for one clock
+		repeat (3000) @(negedge clk_sys);
+		check("8c: it stands, or is asked again under a new tag", {n_dreq - n0, 28'd0, d_tag},
+		      {(j >= 4) ? 32'd2 : 32'd1, 28'd0, h4s[3:0] + ((j >= 4) ? 4'd1 : 4'd0)});
+		check("8c: no acknowledge yet", ack_up - a0, 0);
+		if (j >= 4) begin
+			if (j & 1) begin put4({8'h14, 4'd0, h4s[3:0], 16'd0}); pub4; end else seg(1, h4s[3:0], 0, 32'hBAD, 0, 32);
+			repeat (1000) @(negedge clk_sys);
+			check("8c: the old tag's answer is refused", ack_up - a0, 0);
+		end
+		h_hold = 0;
+		if (j & 1) begin wn = 0; w_tag = d_tag; put4({8'h14, 4'd0, d_tag, 16'd0}); pub4; end else h_answer;
+		until_up(0, ok); unask(0); until_dn(0, ok);
+		if (j & 1) check("8c: the write, once", n_wdone - w0, 1); else trace("8c: the read", 0, 32'hC00 + j, i);
+	end
+	repeat (300) @(negedge clk_sys);
+	h_skip = 1; k = n_skip; ask(0, 0, 32'hC20, 0);
+	for (tmo = 0; tmo < 200000 && n_skip == k; tmo = tmo + 1) #10;
+	#3000 mount(0, 16'h3000); h_skip = 0; t0 = $time; tr_n = 0;
+	until_up(0, ok); unask(0); until_dn(0, ok);
+	trace("8c: skipped before the mount, asked again after it", 0, 32'hC20, 1 << (BLKSZ + 5));
+	$display("   asked again %0d ns after the notice", $time - t0);
+	$display("-- 8d: a mount as soon as the host has stored an answer's last word, or a write's last tail");
+	for (j = 0; j < 4; j = j + 1) begin
+		repeat (300) @(negedge clk_sys);
+		tr_n = 0; a0 = ack_up; w0 = n_wdone; k = n_mntack; h4s = h4;
+		ask(0, j & 1, 32'hD00 + j, CX); until_up(0, ok); unask(0);
+		if (j & 1) wait (n_wdone != w0); else while (mem[M_HIDX4][15:0] - h4s < i || h4 !== mem[M_HIDX4][15:0]) #10;
+		t0 = $time; check("8d: the acknowledge is still up", ack[0], 1);
+		if (j < 2) begin mount(0, 16'h4000); check("8d: the notice came under it", n_mntack - k, 1); end
+		if (!(j & 1)) begin
+			while (mem[M_CIDX4][15:0] !== h4) #10;
+			$display("   8d: C_IDX[4] at the head %0d ns after the last store", $time - t0); t0 = $time;
+		end
+		until_dn(0, ok); $display("   8d: %s: the acknowledge fell %0d ns later", (j & 1) ? "write" : "read", $time - t0);
+		check("8d: within 100 us", $time - t0 < 100000, 1);
+		if (j & 1) check("8d: the write, once", n_wdone - w0, 1); else trace("8d: the read", 0, 32'hD00 + j, i);
+		check("8d: one acknowledge", ack_up - a0, 1);
+	end
+	$display("-- 8e: a write withdrawn before its DTAKE: no record tells the host");
+	repeat (300) @(negedge clk_sys);
+	h_hold = 1; n0 = n_dreq; a0 = ack_up; ask(0, 1, 32'hE00, CX);
+	for (tmo = 0; tmo < 200000 && n_dreq == n0; tmo = tmo + 1) #10;
+	unask(0); repeat (8) @(negedge clk_sys);
+	wn = 0; w_tag = d_tag; put4({8'h14, 4'd0, d_tag, 16'd0}); pub4;
+	#2000000 check("8e: the DTAKE is read past", mem[M_CIDX4][15:0], h4);
+	check("8e: no acknowledge, no DWSEG, no DREQ in 2 ms", {ack_up == a0, wn == 0, n_dreq - n0 == 1}, 3'b111);
+	h_hold = 0; whole("8e: the next request", 1, 0, 32'hE01, 0, -1);
+	$display("-- 8f: a request that stands unanswered");
+	m_on = 1; #50000 m_n = 0; m_max = 0; k = n_ev; #1000000 op = m_n; q0 = n_ev - k;
+	$display("   nothing asked: %0d walker reads, longest %0d clk, %0d events in 1 ms", m_n, m_max, q0);
+	h_hold = 1; n0 = n_dreq; a0 = ack_up; ask(0, 0, 32'hF00, CX); ask(1, 1, 32'hF01, CX);
+	#50000 for (j = 0; j < 8; j = j + 1) begin
+		m_n = 0; m_max = 0; k = n_ev; #1000000;
+		if (j == 0) $display("   one stands: %0d walker reads, longest %0d clk, %0d events in 1 ms", m_n, m_max, n_ev - k);
+		check("8f: the events go on", (n_ev - k) * 10 >= q0 * 9, 1);
+		check("8f: the walker keeps eight tenths of its reads", m_n * 10 >= op * 8, 1);
+	end
+	check("8f: asked once, no acknowledge, the other slot not asked", {n_dreq - n0 == 1, ack_up == a0, d_st[5:2] == 0 || d_st[5:2] == 1}, 3'b111);
+	h_hold = 0; w0 = n_wdone; j = d_st[5:2]; tr_n = 0; m_n = 0; m_max = 0; t0 = $time;
+	if (j == 0) h_answer; else begin wn = 0; w_tag = d_tag; put4({8'h14, 4'd0, d_tag, 16'd0}); pub4; end
+	until_up(j, ok); unask(j); until_dn(j, ok); check("8f: then served", ok, 1);
+	$display("   in the %s: %0d walker reads in %0d ns, longest %0d clk", j ? "write" : "read", m_n, $time - t0, m_max);
+	m_n = 0; m_max = 0; t0 = $time;
+	until_up(1 - j, ok); unask(1 - j); until_dn(1 - j, ok); check("8f: the other slot after it", ok, 1);
+	$display("   in the %s: %0d walker reads in %0d ns, longest %0d clk", j ? "read" : "write", m_n, $time - t0, m_max);
+	trace("8f: the read", 0, 32'hF00, i); check("8f: the write", n_wdone - w0, 1);
+	end
+
+	if (PART == 4 && VD > 1) begin
+	$display("-- 8g: the design's order: slot 0's request is skipped, slot 1 has a transfer open, then slot 0's notice");
+	m_on = 0;
+	for (j = 0; j < 8; j = j + 1) begin
+		repeat (300) @(negedge clk_sys);
+		h_skip = 1; k = n_skip; w0 = n_wdone; q0 = n_mnt;
+		ask(0, j[1], 32'h1000 + j, 0);
+		for (tmo = 0; tmo < 200000 && n_skip == k; tmo = tmo + 1) #10;
+		tr_n = 0; a0 = ack_up;
+		ask(1, j & 1, 32'h1100 + j, CX); until_up(1, ok); unask(1);
+		#(rnd(i * S * ((j & 1) ? WGAP : GAP) * (HPS / 1000)));
+		check("8g: slot 1 is open, slot 0 is not", {ack[1], ack[0]}, 2'b10);
+		mount(0, 16'h6000); until_dn(1, ok);
+		check("8g: one acknowledge, one notice", {ack_up - a0 == 1, n_mnt - q0 == 1}, 2'b11);
+		if (j & 1) check("8g: slot 1's write", n_wdone - w0, 1); else trace("8g: slot 1's read", 1, 32'h1100 + j, i);
+		w0 = n_wdone; tr_n = 0; h_skip = 0;
+		until_up(0, ok); check("8g: slot 0 is asked again after it", ok, 1); unask(0); until_dn(0, ok);
+		if (j & 2) check("8g: slot 0's write, once", n_wdone - w0, 1);
+		else trace("8g: slot 0's read", 0, 32'h1000 + j, 1 << (BLKSZ + 5));
+	end
+	end
+
+	if (PART == 4 || PART == 6) begin
+	if (PART == 6) begin mem[1] = 32'h100; dobind(1); host_on = 1; e_on = 1; end
+	$display("-- 8h: the longest time without a step of either index, the walker busy");
+	e_on = 0; m_on = 1; h_seg = 512; i = 2048 * S; repeat (300) @(negedge clk_sys);
+	for (j = 0; j < 2; j = j + 1) begin
+		tr_n = 0; w0 = n_wdone; ask(0, j, 32'h1200, (64 >> BLKSZ) - 1); until_up(0, ok); unask(0); g_max = 0; until_dn(0, ok);
+		t0 = (j ? 128 * WGAP : 512 * GAP) * S * (HPS / 500) + (j ? 128 : 512) * 1000 + 50000;
+		$display("   8h: 8,192 bytes %s: %0d ns, %0d allowed", j ? "written" : "read", g_max, t0);
+		check("8h: a segment's time at most", g_max < t0, 1);
+		if (j) check("8h: the write", n_wdone - w0, 1); else trace("8h: the read", 0, 32'h1200, 2048);
+		repeat (300) @(negedge clk_sys);
+	end
+	end
+
+	if (PART == 5) begin
+	$display("-- 9: no link block arms: a cut transfer ends with a mount alone");
+	for (j = 0; j < 2; j = j + 1) begin
+		repeat (300) @(negedge clk_sys);
+		a0 = ack_up; i = ack_dn;
+		ask(0, j, 32'h950 + j, CX); until_up(0, ok); unask(0); #3000 gpo[28] = 0; #5000;
+		sdstat; check("9: GET_SDSTAT shows nothing, a cut request neither", l_st, 0);
+		ltx(1); word(j ? 16'h0018 : 16'h0017, l_r); for (k = 0; k < 32; k = k + 1) word(0, l_r); ltx(0);
+		#20000 check("9: 0x17 and 0x18 do not end it", {ack[0] === 1'b1, ack_dn === i}, 2'b11);
+		hello(16'h300 + j); mem[M_HSEC] = 8; #200000 check("9: no bind over it", mem[M_CBIND][3], 0);
+		mount(0, 16'h5000); #5000 check("9: the mount ends it", {ack[0] === 1'b0, ack_dn - i == 1}, 2'b11);
+		dobind(1); host_on = 1;
+		whole("9: a read in the new session", 0, 0, 32'h960 + j, CX, -1);
+		whole("9: a write in the new session", 0, 1, 32'h970 + j, CX, -1);
+	end
 	end
 
 	$display("%s: %0d checks, %0d failures", fails ? "FAILED" : "PASSED", checks, fails);

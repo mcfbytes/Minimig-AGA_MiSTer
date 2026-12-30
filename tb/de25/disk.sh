@@ -3,7 +3,9 @@
 # The disk lane (tb/de25/disk_tb.sv; docs/DE25-DISK.md). It works on a scratch copy of sys/.
 #   run    every arm, or those named: A 8-bit, 2 slots; B 16-bit, 14.3 MHz, the shortest gaps; C 10 slots, 106 MHz;
 #          D, H, I 8,192-byte blocks, the cases in three parts; E the longest gaps; G the crossings' delay models and
-#          a slow on-chip RAM. Not in the default list: K, arm A's cases 6 (half) and 7 alone, for the faults seen there
+#          a slow on-chip RAM; M, O the host's questions: mounts while bound, a DREQ left unanswered, with the events tier and
+#          a reader on consumer port 0 (O 16-bit, 106 MHz); Q the longest pause between two steps, at 14.3 MHz and the longest gaps; N the lane without
+#          the link's block arms (MISTER_DISABLE_SPI_BLK). Not in the default list: K, arm A's cases 6 (half) and 7 alone, for the faults seen there
 #   F      each fault of tb/de25/disk_faults.txt, or those named, must turn its arm red; the run ends at the first
 #          failure. One that does not compile or changes nothing fails
 #   ports  no simulator: every fault changes its files. run and F start with it
@@ -52,9 +54,16 @@ arm() {      # ARM: its macros and parameters, in $D and $P
 	I) P="VD=3 WIDE=1 BLKSZ=6 HPS=15625 DLY=2 SEED=4 PART=3";;
 	E) P="VD=2 BLKSZ=0 HPS=17857 DLY=29 SEED=5"; D="$D -DMISTER_OCRAM_DISK_GAP=15 -DMISTER_OCRAM_DISK_WGAP=31";;
 	G) P="VD=4 BLKSZ=1 HPS=11640 DLY=3 LAT=60 SEED=6"; D="$D -DLW_TB_CDC";;
+	M) P="VD=2 BLKSZ=1 HPS=15625 DLY=6 SEED=7 PART=4"; D="$D -DMISTER_OCRAM_EVT=1 -DMISTER_OCRAM_OSD=1";;
+	O) P="VD=3 WIDE=1 BLKSZ=2 HPS=4717 DLY=2 SEED=8 PART=4"; D="$D -DMISTER_OCRAM_EVT=1 -DMISTER_OCRAM_OSD=1";;
+	Q) P="VD=2 BLKSZ=2 HPS=34921 DLY=29 SEED=10 PART=6"
+	   D="$D -DMISTER_OCRAM_EVT=1 -DMISTER_OCRAM_OSD=1 -DMISTER_OCRAM_DISK_GAP=15 -DMISTER_OCRAM_DISK_WGAP=31";;
+	N) P="VD=2 BLKSZ=1 HPS=15625 DLY=6 SEED=9 PART=5"; D="$D -DMISTER_DISABLE_SPI_BLK=1";;
 	*) echo "tb/de25/disk.sh: no arm $1" >&2; exit 2;;
 	esac
 }
+SRCS="tb/de25/disk_tb.sv sys/lw_cdc.sv sys/ocram_axi.sv sys/ocram_arb.sv sys/ocram_evt_wr.sv sys/hps_ocram_master.sv
+	sys/hps_io.sv sys/de25/de25_disk.sv sys/de25/de25_disk_ring.sv sys/de25/de25_disk_sys.sv"
 build() {    # TREE OUT ARM [PARAMETER]: compiled inside the tree, so that its sys/ocram_cfg.vh is the one read
 	arm "$3"; P="$P ${4:-}"
 	out=$PWD/$O/$2; case $O in /*) out=$O/$2;; esac
@@ -64,10 +73,14 @@ build() {    # TREE OUT ARM [PARAMETER]: compiled inside the tree, so that its s
 		sed -i -E 's/^(.*\b(sd_lba|sd_blk_cnt|sd_buff_din) *\[VDNUM)\]/\1+1]/' "$src/sys/hps_io.sv" "$src/sys/de25/de25_disk_sys.sv"
 		sed -i -E 's/^(wire .* (lba|cnt|din) \[VD)\];/\1+1];/' "$src/tb/de25/disk_tb.sv";;
 	esac
+	if [ "$3" = N ]; then    # a slot named unused is still the lane's: that build must stop
+		# shellcheck disable=SC2046,SC2086
+		(cd "$src" && iverilog -g2012 $D -DMISTER_DISABLE_SPI_BLK_UNUSED=1 $(for p in $P; do echo "-Pdisk_tb.$p"; done) -I . \
+			-s disk_tb -o /dev/null $SRCS) > "$O/$2.guards" 2>&1 < /dev/null && { echo "no guard" > "$O/$2.err"; return 1; }
+		grep -q spi_blk_off_unused_slot_on_a_tier "$O/$2.guards" || { echo "another guard" > "$O/$2.err"; return 1; }
+	fi
 	# shellcheck disable=SC2046,SC2086
-	(cd "$src" && iverilog -g2012 -Wimplicit $D $(for p in $P; do echo "-Pdisk_tb.$p"; done) -I . -s disk_tb -o "$out.vvp" \
-		tb/de25/disk_tb.sv sys/lw_cdc.sv sys/ocram_axi.sv sys/ocram_arb.sv sys/ocram_evt_wr.sv sys/hps_ocram_master.sv \
-		sys/hps_io.sv sys/de25/de25_disk.sv sys/de25/de25_disk_ring.sv sys/de25/de25_disk_sys.sv) > "$O/$2.err" 2>&1 < /dev/null
+	(cd "$src" && iverilog -g2012 -Wimplicit $D $(for p in $P; do echo "-Pdisk_tb.$p"; done) -I . -s disk_tb -o "$out.vvp" $SRCS) > "$O/$2.err" 2>&1 < /dev/null
 }
 play() {     # OUT
 	vvp -n "$O/$1.vvp" > "$O/$1.log" 2>&1 < /dev/null || true
@@ -89,7 +102,7 @@ if [ "$MODE" = F ]; then
 	done < tb/de25/disk_faults.txt
 	[ $n -gt 0 ] || { echo "FAIL F: no such fault: $*"; bad=1; }
 else
-	for a in ${*:-A B C D E G H I}; do
+	for a in ${*:-A B C D E G H I M N O Q}; do
 		n=$((n + 1))
 		if ! build "$O/tree" "$a" "$a"; then echo "FAIL disk $a: compile ($O/$a.err)"; tail -5 "$O/$a.err"; bad=$((bad + 1)); continue; fi
 		if grep -q 'implicit definition' "$O/$a.err"; then echo "FAIL disk $a: an implicit net ($O/$a.err)"; bad=$((bad + 1)); fi

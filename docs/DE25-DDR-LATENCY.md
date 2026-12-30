@@ -1,7 +1,11 @@
 # DDR latency on the DE25-Nano: `ddr_ll` and the fast port clock
 
 What the low-latency DDR options are, how they are built, and how they are checked. All are off by default; without
-their macros the build is the one described in `docs/DE25.md`. **None has been through Quartus or run on a board yet.**
+their macros the build is the one described in `docs/DE25.md`. **Status, 2026-12-28:** the
+`DDRAM2` options are in six released cores (N64, Minimig, 3DO, X68000, PSX, CDi). They were measured on one board with
+MemTest's `ddrlat`, also `DDRAM_LL`, which no released core uses. The board's figures, and which core uses what:
+[de25-ddr-latency.md](https://github.com/mcfbytes/Buildroot_MiSTer/blob/master/docs/de25-ddr-latency.md). 320 MHz has no
+board result recorded.
 
 ## The macros
 
@@ -61,20 +65,23 @@ writes no more than 6 client clocks apart.
 
 ## Simulated figures
 
+These were made before the board runs. On the board a 4-word random read took 286 ns with `_LL` and `_FAST` at 200 MHz,
+410 ns with `DDRAM_LL`, and 232 ns with `_LL`, `_FAST` at 267 MHz, `_AP` and the memory at 1333 MHz.
+
 `tb/de25/ddr_lat.sh` runs MemTest's `ddrlat` test, the one measured on the boards, against a model of the memory
 controller. The controller's fixed delay was fitted to two board figures; the other rows are checks. ns, 125 MHz client:
 
 | | 4-word random read | Single write, in order | Mixed round, cycles |
 |---|---|---|---|
 | DE10-Nano, measured | 172 | 16.5 | 403 |
-| `DDRAM2` today, measured / model | 409 / 412 | 45 / 47 | 772 / 780 |
+| `DDRAM2` plain, measured / model | 409 / 412 | 45 / 47 | 772 / 780 |
 | `DDRAM2_LL` | 365 | 16 | 534 |
 | `DDRAM2_LL` + `_FAST` 200 MHz | 290 (318 pessimistic) | 16 | 476 (499) |
-| `DDRAM` today, measured / model | 457 / 452 | 72 / 72 | 991 / 943 |
+| `DDRAM` plain, measured / model | 457 / 452 | 72 / 72 | 991 / 943 |
 | `DDRAM_LL` | 404 | 16 | 564 |
 
 The pessimistic figures let only 5 of the controller's 11 modelled clock cycles speed up with the AXI clock. That split
-is an estimate until a board run at 200 MHz.
+was an estimate; the board's 286 ns is close to the better figure, 290.
 
 ## Timing
 

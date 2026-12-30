@@ -60,7 +60,8 @@
 # de25/vid_casc with core_up, vid_mhz or no de25_pll_vid.ip, vid_alt2_mhz without its two IP lines, or (after a fit)
 # vid_casc's two PLLs not at IO96B sites; (E) in ANY file, Verilog that Quartus Prime Pro refuses in elaboration
 # (de25/tools/elab_rules.py: a variable with both kinds of assignment, Error 13361; an assignment outside an
-# asynchronous reset's test, 13224; a net named NULL, 25542); (G) the macro MISTER_DUAL_SDRAM, the qsf's
+# asynchronous reset's test, 13224; a net named NULL, 25542); (R) in ANY file, a negative
+# decimal number (docs/DE25.md; listed only on a line with a system function); (G) the macro MISTER_DUAL_SDRAM, the qsf's
 # de25/de25_sdram2_pins.tcl and de25/de25_sdram2.sdc not all three or none.
 # Listed, not errors: (1) in core files (the source and the synthesis report's), (3) in shared and core files, a
 # finding of (E) under an if over a parameter, a Warning 16746 (an initial value or attribute dropped from a net
@@ -265,6 +266,15 @@ for f in files:
             (note if x.param else err)('%s:%d: (E) %s: Quartus Prime Pro\'s Error %d%s' % (
                 x.file, x.line, E_TEXT[x.kind](x), x.kind, ', if the parameter in an if above it allows it' if x.param else ''))
 for m in rd.skipped: note('%s: (E) not checked' % m)
+
+# ---- (R) a negative decimal number: Quartus Prime Pro 26.3 converts it to a vector wrongly (docs/DE25.md)
+for f in files:
+    if not os.path.exists(os.path.join(root, f)): continue
+    for k_, l in enumerate(strip(open(os.path.join(root, f), errors='replace').read()).splitlines(), 1):
+        # sys/iir_filter.v converts its own coefficients rightly
+        t_ = re.sub(r'(\.coeff_y[012]\s*\(\s*|\bparameter\s+coeff_y[012]\s*=\s*)-', r'\1', l)
+        if re.search(r'(?:^|[^\w.)\]\s]|\breturn)\s*-\s*\d[\d_]*\.\d', t_):
+            (note if '$' in t_ else err)('%s:%d: (R) a negative decimal number: Quartus Prime Pro converts it to a vector wrongly' % (f, k_))
 
 # ---- (1) after synthesis: Warning 16754 in the synthesis report. It names the file by its path (File: ...), or by
 # its name only in the summary table; a path under sys/de25/ or de25/ is ours, the rest of sys/ shared, else the core.

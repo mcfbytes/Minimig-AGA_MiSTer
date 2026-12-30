@@ -280,8 +280,10 @@ reg  [VD:0] sd_ack_l = 0;
 reg  [AW:0] sd_buff_addr_l;
 reg  [DW:0] sd_buff_dout_l;
 reg         sd_buff_wr_l = 0;
+/* verilator lint_off UNUSEDSIGNAL */   // not read with MISTER_DISABLE_SPI_BLK
 wire        disk_reply_v;              // GET_SDSTAT's answer while a cut transfer waits
 wire [15:0] disk_reply;
+/* verilator lint_on UNUSEDSIGNAL */
 `ifdef MISTER_OCRAM_DISK_GAP
 localparam [31:0] DISK_GAP  = `MISTER_OCRAM_DISK_GAP;
 `else
@@ -471,9 +473,6 @@ ocram_disk_needs_MISTER_DE25 ocram_disk_guard();
 `ifndef MISTER_OCRAM
 ocram_disk_needs_MISTER_OCRAM ocram_disk_floor_guard();
 `endif
-`ifdef MISTER_DISABLE_SPI_BLK
-ocram_disk_needs_the_link_block_commands ocram_disk_blk_guard();   // a cut transfer ends over the link
-`endif
 `endif
 // The OCRAM mount slots share the SECTOR tier's feeder and EVT writer, and take the LW save-slot bits.
 `ifdef MISTER_OCRAM_MOUNT0_SLOT
@@ -566,7 +565,9 @@ localparam [15:0] BLK_UNUSED = `MISTER_DISABLE_SPI_BLK_UNUSED;
 `else
 localparam [15:0] BLK_UNUSED = 16'd0;
 `endif
-`ifdef MISTER_OCRAM
+`ifdef MISTER_OCRAM_DISK
+localparam [15:0] BLK_TIER = (16'd1 << VDNUM) - 16'd1;   // the disk lane has every slot (docs/DE25-DISK.md, "Cut transfers")
+`elsif MISTER_OCRAM
 localparam [15:0] BLK_TIER = (OCRAM_SEC_EN ? 16'd1 << OCRAM_SEC_SLOT : 16'd0) |
                              (OCRAM_MNT0_EN ? 16'd1 << OCRAM_MNT0_SLOT : 16'd0) |
                              (OCRAM_MNT1_EN ? 16'd1 << OCRAM_MNT1_SLOT : 16'd0);
@@ -650,7 +651,9 @@ assign HPS_BUS[36]   = clk_sys;
 assign HPS_BUS[32]   = io_wide;
 assign HPS_BUS[15:0] =
 `ifdef MISTER_OCRAM_DISK
+`ifndef MISTER_DISABLE_SPI_BLK
                        disk_reply_v ? disk_reply :
+`endif
 `endif
                        EXT_BUS[32] ? EXT_BUS[15:0] : fp_enable ? fp_dout : io_dout;
 

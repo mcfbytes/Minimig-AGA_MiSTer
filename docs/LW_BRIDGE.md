@@ -1,5 +1,7 @@
 # The LW bridge framework
 
+New here? [CORE-MAIN-PATHS.md](CORE-MAIN-PATHS.md) explains in plain words how a core and Main choose a path.
+
 An optional extension of `sys/` that gives the HPS a second, memory-mapped path into the core, beside the
 GPO/GPI ("SPI") link that `hps_io` decodes. It lives on the Cyclone V **HPS-to-FPGA lightweight bridge**
 (`lwhps2fpga`, physical `0xFF200000`, 2 MB). The HPS stores pads, OSD pixels and disk blocks as plain 32-bit

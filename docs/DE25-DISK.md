@@ -5,9 +5,10 @@
 the mailbox of [OCRAM_MAILBOX.md](OCRAM_MAILBOX.md) instead of the serial link. The core's text does not change, and
 the link stays as the fallback. Without the macro nothing is built.
 
-Status: **simulated, not built and not run on a board.** The bench `tb/de25/disk.sh` passes (2026-12-24, Icarus 12), and
-the RTL passes lint and elaboration. No Quartus build has been made, and Main has no support for the lane. What is owed
-is in [tb/de25/OWED-disk.md](../tb/de25/OWED-disk.md). Times here are computed, areas estimated.
+Status: **simulated and fitted, never run on a board. No released Main serves the lane.** A core built with it works on such a Main
+over the serial link, unless it also sets `MISTER_DISABLE_SPI_BLK`: then its slots do not work at all. Two cores were built with Quartus
+with and without the lane, and met timing ("Cost"). The bench is `tb/de25/disk.sh`; what is owed is in
+[tb/de25/OWED-disk.md](../tb/de25/OWED-disk.md). Times here are computed unless a line says otherwise.
 
 Why: a link word must be acknowledged on the DE25. If two stores and two reads cost what they cost on the other
 HPS bridge, that is about 2.8 us a word, so 8 KB on an 8-bit core takes about 23 ms (4.3 ms measured on the DE10).
@@ -34,7 +35,11 @@ SECTOR tiers, so the lane cannot be built with those. A mix stops the build with
 | `MISTER_OCRAM_DISK_WGAP` | 3 to 31, default 8 | clocks each write address stays. `sd_buff_din` may follow it by up to this less 2 |
 
 Not with: `MISTER_OCRAM_SECTOR_SLOT`, `MISTER_OCRAM_MOUNT0/1_SLOT`, `MISTER_LW_SECTOR_SLOT`, `MISTER_OCRAM_DIAG`,
-`MISTER_OCRAM_FIO_RING` 13 (it lies in ring 4's words), `MISTER_DISABLE_SPI_BLK` (a cut transfer ends over the link).
+`MISTER_OCRAM_FIO_RING` 13 (it lies in ring 4's words).
+
+`MISTER_DISABLE_SPI_BLK` may stand beside the lane. It takes the link's block commands out of the core, so there is no fallback, and a cut
+transfer ends in another way (next chapters). C_CAPS bit 16 tells Main. The lane counts as the tier of every slot, so
+`MISTER_DISABLE_SPI_BLK_UNUSED` must stay 0. Set it only when every Main the core will meet serves the lane.
 
 ## Registers
 
@@ -75,12 +80,21 @@ Example: `0x2B030002, 0x0000BE45, 0x00000022` is tag 3, slot 1, a read of 32 blo
    `sd_ack` falls only after Main's H_IDX[3] has passed the last DWSEG.
 6. **Hold.** A slot just served is not looked at for 128 clocks, since a core may drop its request late.
 
-**Cut transfers.** If the session ends in a transfer (Main died, RUN or the I/O view fell, a ring fault), `sd_ack` stays
+**Cut transfers, with the link's block commands built.** If the session ends in a transfer (Main died, RUN or the I/O view fell, a ring fault), `sd_ack` stays
 up and `GET_SDSTAT` on the link shows that request and no other. The next block command finishes it. A read's
 strobes that were already made are not repeated; a write is sent whole again. A mount on that slot also ends it, without
 the write: old data must not reach a new image. **So a mount before the link's round costs the core that transfer:** a
-write is lost, a read ends short, and the core is not told. Main's state N prevents it. On ring 4's fault a write in progress still finishes on the EVT ring.
+write is lost, a read ends short, and the core is not told. On ring 4's fault a write in progress still finishes on the EVT ring.
 The `clk_sys` half watches RUN and the view itself, so this holds if the mailbox's clock has died.
+
+**Cut transfers with `MISTER_DISABLE_SPI_BLK`.** `sd_ack` stays up, and only two things end the transfer: a mount notice on that slot, or
+a load of the core. The data is lost either way. `GET_SDSTAT` reads 0; `0x17` and `0x18` do nothing. A new hello does not end it, and the lane
+does not bind while it stands: C_BIND bit 3 stays 0. So Main must load the core again after it lost the lane in a transfer.
+
+**Mounts while bound.** The lane looks at a mount notice only in a cut transfer. While it is bound, a notice on any slot changes nothing in
+the lane: a request on another slot goes on, and one on the same slot too. That is why Main shuts the slot first (rule 6).
+
+**No timeout.** A posted DREQ waits for ever, and no other slot is served meanwhile. The other mailbox tiers go on.
 
 **Errors on the on-chip RAM.** A failed read or store is made again; the eighth failure in a row stops ring 4. A failed
 head store of a request posts it again. A failed one of a write's last segment posts a DWSEG of length 0.
@@ -104,114 +118,126 @@ In simulation, with an on-chip RAM that answers in about 100 ns and a host that 
 
 Main's time comes on top. The fabric reads H_IDX[3] at the poll period (41 us), so each wait for Main's tail adds up to that.
 
-## Cost (estimated)
+**The longest pause between two steps of an index,** for Main's timeout. An index moves once a segment. At 14.3 MHz and the longest gaps the
+pause is 2.1 ms in a read and 1.1 ms in a write. 100 ms without a step means the lane is lost, with three exceptions: `clk_sys`
+stands still; a core with `MISTER_OCRAM_LANE` holds `ioctl_wait` while a capture's REPLY is open; the EVT ring is full, which only Main can end.
 
-Plan with 700 ALMs (550 with 2 slots, 680 with 10), no M20K, DSP or PLL. The mailbox's first tier needed five times its
-estimate. A core without `MISTER_OCRAM` pays the mailbox's floor as well.
+## Cost (fitted, Quartus Prime Pro 26.3)
 
-## Moving a core
+| core | slots | without | with | |
+|---|---|---|---|---|
+| Template with its two-slot example | 2 | 13,534 ALMs | 14,136 | +602, the example's own logic among them |
+| PC-FX | 3 | 34,673 ALMs | 35,347 | +674 |
 
-1. Add `MISTER_OCRAM_DISK` beside `MISTER_LW` and `MISTER_OCRAM` in the DE25 `.qsf`. Remove the block-slot macros above and any
-   `lw_blk_mux` or `lw_save_mux`; `sd_*` goes straight to `hps_io`. Tie `sd_blk_cnt` where it is not used.
-2. **WGAP:** count the clocks from `sd_buff_addr` to `sd_buff_din`; it must be at most WGAP - 2. A buffer on another clock
-   or in SDRAM needs its own count. **GAP:** nothing in the core may need more clocks a strobe.
+No M20K, DSP or PLL. Both had the mailbox already; a core without `MISTER_OCRAM` pays its floor as well. A core that leaves the SECTOR or mount
+tiers for the lane gets their ALMs back.
+
+## Recipe: moving a core
+
+**The macros, by case.** All go into the DE25 `.qsf`, beside `MISTER_LW` and `MISTER_OCRAM`.
+
+| the core has | set | look at |
+|---|---|---|
+| one CD image, read only | `MISTER_OCRAM_DISK` | Main sets the length of a read, so 2,352 or 2,448 bytes a block need no macro. Tie the slot's `sd_wr` to 0. A buffer that takes a strobe every 3 clocks may set `_GAP` 3 |
+| a hard disk or floppy with writes | the same | the write buffer (step 3). `_WGAP` when `sd_buff_din` comes later than 6 clocks after the address |
+| a save file in a slot | the same | alone it is not worth 600 ALMs: a save is small and seldom |
+| several slots | the same | the lane has all slots of `hps_io`, up to 10, and serves one request at a time. There is no choice by slot |
+| `BLKSZ` other than 512 bytes | nothing more | the lane takes `BLKSZ` from `hps_io`. `MISTER_OCRAM_BLKSZ` belongs to the mount tiers: remove it |
+| `WIDE(1)` | nothing more | a strobe carries two bytes, so the same gap gives twice the rate |
+| only Mains that serve the lane | also `MISTER_DISABLE_SPI_BLK` | not today |
+
+**The steps.**
+
+1. Remove the block-slot macros named above and any `lw_blk_mux` or `lw_save_mux`; `sd_*` goes straight to `hps_io`. Tie `sd_blk_cnt`
+   to 0 where it is not used. A request, `(sd_blk_cnt + 1)` blocks, may be at most 16 KB.
+2. **GAP:** nothing in the core may need more clocks a strobe. **WGAP:** count the clocks from `sd_buff_addr` to `sd_buff_din`; at most
+   WGAP - 2. A buffer on another clock or in SDRAM needs its own count.
 3. The write buffer must be final when `sd_wr` rises, as the link requires too.
-4. Look the core up in the table below: Main binds only when the common block service serves **every** slot.
+4. From the rise of `sd_ack` the LBA, the count and the direction must stand still until it falls. A request may change or be dropped before it.
 5. **Timing constraints:** `hps_io`'s registers keep their paths, except the block outputs. `sd_ack` and `sd_buff_*` now come from
    registers in `emu|hps_io|disk_lane|` and from `emu|hps_io|sd_ack_l` and `sd_buff_*_l`. Search the core's `.sdc` files:
    `grep -nE 'hps_io\|(sd_|\*)' *.sdc`. Give each hit the same rule for `hps_io|disk_lane|*`, and check in the timing report
-   that no collection is empty: Quartus only warns about one.
+   that no collection is empty: Quartus only warns about one. The Saturn has such a line.
 6. First build without the lane, second with it. Then time `sd_rd` to the fall of `sd_ack` on both carriers.
 
-Not carried: disks on `EXT_BUS` (ao486, PCXT, Minimig, Archie's hard disks), the AtariST's ACSI, sectors sent as downloads.
-The PSX stays on the SECTOR and mount tiers.
+The Template shows it: the two commented lines in `Template_DE25.qsf` build a user of two slots, `de25/rtl/tpl_disk_user.sv`.
 
-### Which cores may bind
+**What makes the lane unsuitable.**
 
-What decides is the handler Main picks for the images that are mounted, not the core's name. "Common" is the service in `user_io.cpp`
-that ends in one block read or write on the link. Read in one Main tree; Main's developers should check it.
+- The data does not come through `sd_*`: disks on `EXT_BUS` (ao486, PCXT, Minimig, Archie's hard disks), the AtariST's ACSI, and CD sectors sent
+  as downloads (TurboGrafx16, Mega CD, Neo Geo, 3DO, Saturn). The downloads are on the mailbox already where the core sets `MISTER_OCRAM_FIO`.
+- One slot must go on while another waits for a slow file. The lane serves one request at a time.
+- More than 10 slots, or a request above 16 KB.
+- The core needs another tier on ring 4: SECTOR, a mount tier, `MISTER_OCRAM_FIO_RING` 13. The PSX stays on SECTOR and the mount tiers.
+- The DE10 build needs it too: the lane is DE25 only.
+- Fewer than about 700 ALMs are free, or the core meets timing only with a lucky seed.
 
-| cores | image | handler | may bind once Main has the lane |
-|---|---|---|---|
-| PET2001, MSX, AtariST floppies, BBCMicro, Archie floppies, CDi, Jaguar; the cores that ask for one block at a time | any not named below | common | **yes** |
-| C16, VIC20, C64, C128 | D81; VIC20's Megacart | common | yes, while no image of the next row is mounted |
-| the same | D64, G64, T64, D71, G71, in requests of 32 or 53 blocks | `c64_readGCR`, `c64_writeGCR`: their own link calls | **no**, until they are ported |
-| Apple-II | WOZ, hard disk | common in the tree read; the core's study asks for a newer Main that serves every floppy as WOZ | check that Main's handler first |
-| Apple-II, TK2000, Oric's Apple slots | DSK (Oric: DO too) | `a2_readDSK`, `a2_writeDSK` | no |
-| Apple-IIgs | any | `iigs_read`, `iigs_write` | no |
-| MacPlus, MacLC | Toolbox slots, translated CD | `mac_sd_service` | no |
-| PCFX | CD | `pcfx_sd_service` (from the core's study; the tree read has no PCFX) | **no.** Its 30 ms at 8x speed fails on the link, so port this one early |
-| N64 | saves | `n64_process_save` | no |
+### Which images Main must serve
 
-**So the whole-track Commodore cores gain nothing until the GCR handler is ported.** The order for Main:
+The lane has all slots or none, so a Main that binds must serve **every** kind of image of that core on it. In the Main tree read, some images have
+handlers with link calls of their own, beside the common block service: whole Commodore tracks (`c64_readGCR`, `c64_writeGCR`), Apple DSK
+(`a2_readDSK`, `a2_writeDSK`), Apple-IIgs (`iigs_read`, `iigs_write`), the Mac's toolbox and CD (`mac_sd_service`), PC-FX's CD
+(`pcfx_sd_service`), N64's saves (`n64_process_save`). A Main that sends all of them through one sender needs no list by core; another
+one must port the handlers first. Whole tracks differ in two ways:
 
-1. The common service. **Pilot: PET2001**, up to 29 blocks of 256 bytes both ways, never 32 or 53. Its largest write is
-   7,424 bytes, which fits the EVT ring; the first write above 7,680 bytes needs a test of its own (rule 6).
-2. `c64_readGCR` and `c64_writeGCR`, then C16 and VIC20. Three things differ from the common service:
-   - A read's length is the track's, `track_size + 2` bytes, and often no multiple of 4: rule 3.
-   - A write on the lane is the formula's 8,192 (or 13,568) bytes. The handler uses only the first 7,936 (13,312), as it
-     reads one block less on the link: drain it all, hand over that part.
-   - With no image open the handler returns without a transfer: DSKIP.
-3. `pcfx_sd_service`, then the Apple and Mac handlers.
+- A read has the track's length, often no multiple of 4: rule 4.
+- A write has the formula's 8,192 (or 13,568) bytes, of which the handler uses the first 7,936 (13,312). Drain it all.
 
 ## Main's side
 
-Main sees one more transport under its present block service. What a block means stays where it is.
+These are the rules agreed for Main. **No released Main has them yet.**
 
-Rules:
-
-1. **Bind only if** C_CAPS bits 13 and 4 are 1, C_RING[4] is `0x38341C00`, and every handler that the images now mounted can
-   call works on the lane (the table above). Decide again after each mount.
-2. **To bind:** finish the link's block work, set H_SECTOR bit 3, and send no block command (`0x16`, `0x17`, `0x18`) until
-   C_BIND bit 3 reads 1. The fabric binds only while the link is quiet. If it is not 1 within 10 ms, clear the bit, wait at
-   least 1 ms, read C_BIND bit 3 = 0, do one normal `GET_SDSTAT` round, and try again later.
-3. **Answer every DREQ** with DSEGs, DTAKE or DSKIP. An unanswered one blocks all the other slots. A handler that returns
-   without data means DSKIP. After a read error send the link's filler data.
-   **Length of a read:** the bytes the link would send, which need not be the request's formula, **rounded up to a multiple of 4
-   and filled with zeros**. Never round down. The core gets up to 3 more strobes (1 on a 16-bit core). In the C16's and C128's track
-   buffers they land behind the counted track. A core that counts strobes needs a check first; only the GCR handler has such lengths.
-4. **Only the newest DREQ counts.** Look for a newer one before each DSEG. If it has another tag, leave the old answer where it
-   is. If it has the same tag and the answer has begun, it is a repeat: ignore it.
-5. Store the words, then a write barrier, then H_IDX[4] = head + length + 1 (modulo 2^16). Use aligned stores of 4, 8 or 16
-   bytes: the mapping is Device memory. Room = 8,192 - ((head - C_IDX[4]) & 0xFFFF). Send the first 128 words
-   at once, then segments of up to 512.
-6. **Writes:** after **every** segment copy its words out, then store H_IDX[3] past that record. Only the store past the segment
-   with `last` releases the core; make no file access before it. **Never wait for `last` with the tail held back:** the EVT ring
-   holds 15 full segments, so any write above 7,680 bytes would stop for good, with `sd_ack` up and every other EVT record
-   blocked. A whole track of a C16, VIC20 or C64 is 8,192. Check the total against the formula; if it differs, log and discard.
-7. While bound, send no block command on the link.
-8. **Unbind before** a mount, an eject, an identification, a core reset or a core load. **A Main that has just started** begins in state N.
-9. Always send an answer that has begun to its end while the lane is bound or unbinding.
+1. **Bind once, in the hello.** Conditions: C_CAPS bits 13 and 4 are 1, C_RING[4] is `0x38341C00`, C_BIND bit 3 reads 0. A 1 is another
+   run's bind: load the core again. Set H_SECTOR bit 3 after the hello's echo, before the first block command and the first mount notice.
+   C_BIND bit 3 = 1 within 10 ms: the lane has every slot until the session ends. Otherwise clear the bit, wait 1 ms, read C_BIND
+   bit 3 = 0, and serve the link. If C_CAPS bit 16 is 1 there is no link service: refuse the core and say what is missing.
+2. **While bound,** send no block command (`0x16`, `0x17`, `0x18`), and do not unbind for a mount, an eject or a reset.
+3. **Answer every DREQ:** DSEGs for a read, DTAKE for a write, DSKIP if there is no answer now. After a read error send the link's filler.
+   A skipped slot asks again after up to 65,536 `clk_sys` (4.6 ms at 14.3 MHz; 1.6 ms seen in simulation at 32 MHz).
+4. **Length of a read:** the bytes the link would send, which need not be the request's formula, rounded **up** to a multiple of 4 and filled
+   with zeros. The core gets up to 3 more strobes (1 on a 16-bit core); a core that counts strobes needs a check first.
+5. **Only the newest DREQ counts.** Look for a newer one before each DSEG. Another tag: the core changed or dropped the request, so
+   leave the old answer where it is. **The same tag: a repeat** after a failed store, ignore it.
+6. **Before a mount, an eject or a swap of a slot:** finish the slot's open transfer (rule 9 says when it is over), and answer its new
+   requests with DSKIP until the notice is out and the new image can be read. The lane does not check this: a notice in a read gives the core a
+   mixed answer, and one in a write lets old data reach the new image. Other slots need not wait.
+7. **Ring 4.** Store the words, a write barrier, then H_IDX[4] = head + length + 1 (modulo 2^16). Use aligned stores of 4, 8 or 16 bytes:
+   the mapping is Device memory. **Check the room before each record:** 8,192 - ((head - C_IDX[4]) & 0xFFFF). An answer nobody
+   wants may still lie there, and two answers of 16 KB (4,105 words each) do not fit. Send 128 words at once, then segments of up to 512.
+8. **Writes.** After **every** segment copy its words out, then store H_IDX[3] past that record; a segment of length 0 needs only the
+   store. The store past `last` releases the core; make no file access before it. **Never wait for `last` with the tail held back:** the EVT
+   ring holds 15 full segments, so a write above 7,680 bytes would stop for good and block every EVT record. Check the total
+   against the formula; if it differs, log and discard.
+   **A core may drop a write before the lane has read DTAKE.** Then neither a DWSEG nor a new DREQ need come. So: once C_IDX[4] has passed the
+   DTAKE and 10 ms bring no DWSEG, the write is off.
+9. **When a transfer is over for the core** (`sd_ack` low), which Main needs for rule 6:
+   a read, when C_IDX[4] has reached the head, plus 100 `clk_sys`. That is later than the last store: 16 KB play for up to 2 ms at 32 MHz.
+   A write, 100 us after the last tail store (a poll of up to 41 us and 32 clocks; 9 to 38 us in simulation).
+10. **Resets.** A reset by a status bit does not touch the lane: the transfer goes to its end. The core reset by the GPO word drops RUN and the I/O
+    view, and so ends the session: finish the open transfer first, and say hello again after it.
+11. **The session is lost** when the hello's echo is gone, C_STATE bit 11 or 12 is 1, or 100 ms pass without a step in an open transfer (see
+    "Times"). Then load the core again, or, if it has the link's block commands, serve the cut request there with one `GET_SDSTAT` round before any
+    mount. The same for a Main that has just started and finds a core running.
 
 | state | event | action | next |
 |---|---|---|---|
-| **N** just started, this core already running | core known, before the first mount and the first reset | open the images it is about to mount, without telling the core; then one `GET_SDSTAT` round on the link, and serve what it shows from them. A cut transfer is the only thing shown until it ends | **N**, until a round shows nothing |
-| N | shown, but its image cannot be opened | a read: the link's filler data. A write: take it, log it, discard it. That transfer is lost and the log must say so | N |
-| N | a round shows nothing | mount, reset, start the session | **S** |
-| **S** link serves | rule 1 holds | rule 2 | S |
-| S | C_BIND bit 3 = 1 | note the EVT tail; stop `GET_SDSTAT` | **I** |
-| **I** idle | DREQ, read | decide the length, get the data | **R** |
-| I | DREQ, write | DTAKE, expect the formula's length | **W** |
-| I | DREQ, no answer possible | DSKIP; it comes again within about 65,536 clocks | I |
-| **R** | data ready | DSEGs, `last` on the final one | I |
-| R | a newer DREQ, another tag | stop; serve the newer one | R or W |
-| **W** | DWSEG with the tag, no `last` | append the words, **then store H_IDX[3] past this record** (length 0: only the store) | W |
-| W | DWSEG with `last` | append the words, store H_IDX[3] past it, then hand the block to its handler | I |
-| W | a newer DREQ | the core withdrew before the take: discard | R or W |
-| R, W, I | mount, eject, reset, load wanted | clear H_SECTOR bit 3 | **U** |
-| **U** unbinding | records | finish W, or the answer begun; begin nothing new; still drain the EVT ring | U |
-| U | C_BIND bit 3 = 0 | one `GET_SDSTAT` round, serve what it shows, then the mount or reset | S |
-| U | not 0 after 100 ms | log. End the session (RUN 0), serve the link's round, then go on | S |
-| any | the hello's echo is gone, or C_STATE bit 11 or 12 is 1 | see below | S |
+| **Idle** | DREQ, read | get the data, then the first DSEG | **Reading** |
+| Idle | DREQ, write | DTAKE | **Writing** |
+| Idle | DREQ, no image, or the slot is shut for a mount | DSKIP | Idle |
+| **Reading** | room on ring 4, the tag still the newest | the next DSEG, `last` on the final one | Idle after `last` |
+| Reading, Writing | DREQ with the same tag | ignore | the same |
+| Reading, Writing | DREQ with another tag | leave the answer, discard the partial write | by the new request |
+| Writing | DWSEG, no `last` | copy, store the tail | Writing |
+| Writing | DWSEG with `last` | copy, store the tail, check the length, then the file | Idle |
+| Writing | DTAKE read, 10 ms without a DWSEG | the core dropped the write | Idle |
+| any | rule 11 | forget the tags | session over |
 
-On the last row: with bit 12 alone, first finish W. Then discard a partial write, forget all tags, and serve `GET_SDSTAT`:
-a cut request shows there. Serve it before any mount or reset. A write that Main took whole just before may be shown once more; it is the same data.
-
-An older Main never sets the bit, so the link serves. A newer Main on an older core finds C_CAPS bit 13 at 0 and does the same.
+An older Main never sets H_SECTOR bit 3, so the link serves. A newer Main on an older core finds C_CAPS bit 13 at 0 and does the same.
 
 ## What changed against the first design
 
 - One empty drive would have blocked all the others for good: DSKIP, and rule 3.
+- Binding and unbinding around every mount is gone: the bind stands for the session, and DSKIP keeps a slot quiet.
 - A write whose LBA settles late was a known hole: DTAKE makes a write wait and cancel as a read does.
 - The commit mark is gone. An unanswered link request would have held it up and the bind would never have happened.
 - The lane sits in `hps_io`, as first planned. A wrapper around it was tried and dropped: it moved every register of `hps_io` one level

@@ -52,9 +52,19 @@ module IIR_filter
 );
 
 localparam  [39:0] pcoeff_x  = coeff_x  * 40'h8000000000;
+`ifdef MISTER_DE25
+// Quartus Pro 26.3 converts a negative real wrongly (docs/DE25.md): convert it 4.0 higher, take the 4.0 back in bit 23
+localparam  [31:0] scoeff_y0 = (coeff_y0 + 4.0) * 24'h200000;
+localparam  [31:0] scoeff_y1 = (coeff_y1 + 4.0) * 24'h200000;
+localparam  [31:0] scoeff_y2 = (coeff_y2 + 4.0) * 24'h200000;
+localparam  [31:0] pcoeff_y0 = {8'd0, scoeff_y0[23:0] ^ 24'h800000};
+localparam  [31:0] pcoeff_y1 = {8'd0, scoeff_y1[23:0] ^ 24'h800000};
+localparam  [31:0] pcoeff_y2 = {8'd0, scoeff_y2[23:0] ^ 24'h800000};
+`else
 localparam  [31:0] pcoeff_y0 = coeff_y0 * 24'h200000;
 localparam  [31:0] pcoeff_y1 = coeff_y1 * 24'h200000;
 localparam  [31:0] pcoeff_y2 = coeff_y2 * 24'h200000;
+`endif
 
 wire [39:0] vcoeff    = use_params ? pcoeff_x        : cx;
 wire [23:0] vcoeff_y0 = use_params ? pcoeff_y0[23:0] : cy0;

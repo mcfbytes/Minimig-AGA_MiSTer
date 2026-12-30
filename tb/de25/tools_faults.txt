@@ -91,3 +91,5 @@ A6_NET|A6|addrreg.py|s/if ram not in ent:/if False:/
 A6_TEXT|A6|addrreg.py|s/elif '?' in ports.split():/elif False:/
 A6_SHELL|A6|addrreg.py|s/path.startswith(('sys\/', 'ip\/')) or //;s/ or not ram.startswith('sys_top|emu|')//
 A6_ALLOW|A6|addrreg.py|s/seen = name in ok/seen = False/
+A5_REAL|A5|lint-a5.sh|s/for k_, l in enumerate(strip(/for k_, l in [] and enumerate(strip(/
+A5_REAL_IIR|A5|lint-a5.sh|s/coeff_y\[012\]/coeff_z/g

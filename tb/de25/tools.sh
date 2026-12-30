@@ -448,6 +448,12 @@ a5() {
 	want 0 'LIST rtl/lfsr.v:[0-9]+: an always block it cannot read .*: \(E\) not checked|LIST rtl/lfsr.v: a file it cannot read' "A5 what it cannot read is listed" \
 		lint "$V\nalways @(posedge clk) begin do x <= d; while (r); end\nendmodule" rtl/lfsr.v
 
+	N='module planted #(parameter real K = 0.5) (output [31:0] x);'
+	want 1 'ERROR rtl/lfsr.v:[0-9]+: \(R\) a negative decimal' "A5 a negative decimal number" lint "$N\nlocalparam [31:0] p = -1.25 * 24'h200000; assign x = p;\nendmodule" rtl/lfsr.v
+	want 1 'ERROR rtl/lfsr.v:[0-9]+: \(R\) a negative decimal' "A5 one as another module's parameter" lint "$N endmodule\nmodule p2(output [31:0] x); planted #(.K(-0.75)) u(x); endmodule" rtl/lfsr.v
+	want 0 'lint-a5: PASS' "A5 one for IIR_filter, one in a comment, a difference" \
+		lint "$N\nlocalparam real a = K - 1.5; // -2.5\nassign x = 0;\nendmodule\nmodule p2; IIR_filter #(.coeff_y0(-1.98)) f(); endmodule" rtl/lfsr.v
+
 	# pll_audio: the Template's site, an HVIO site on CLK_50M, and the same with the fabric memory (its reference is clk_br)
 	S='set_location_assignment IOPLL_X121_Y6_N846 -to'
 	want 1 '\(P\) Template_DE25.qsf places pll_audio at IOPLL_X121_Y6_N846' "A5 pll_audio at an HVIO site" lint "$S \"sys_top|pll_audio|de25_pll_audio|tennm_ph2_iopll\"" Template_DE25.qsf
