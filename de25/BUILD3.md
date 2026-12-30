@@ -96,6 +96,8 @@ round). A Main that never stores it never sees a read request. Older Mains keep 
 - The core compares the tag with the live status under `0x01FF` (read bit and track, Main's `kFloppyReadTag`).
   On a mismatch it drops the record's data words, as Main's own check drops the act. This closes the record-play
   window too; the drive bits `[15:14]` are carried but not compared.
+  For a flux image (`virtualFloppyMode`) each data word is compared again, drive bits and all, since upstream's cd7b8c1
+  (2026-12-27): a block is taken only while the head is on the tag's drive, side and cylinder.
 - Each data word goes to `paula_floppy` exactly as a select-1 data word: the same `rx_data` path, the DSKSYNC match,
   `trackrdok` and `~lenzero`. With no read request active it is discarded. Unlike a select-1 data word it **never
   pops the FIFO**: a word that arrives while a write request stands is discarded, never treated as capture.
@@ -182,6 +184,6 @@ after the first.
   (track, read bit) dropped, the drive bits not compared; FIFO filling across 1,024, then overflow at 2,048 as on
   the link; a write request (count, no pop, the link's capture still pops), also in flux mode; mirrors equal to R's
   own interleaved link beat across drive, head, track, DSKSYNC, drives and zero-active. `minimig_ide63_tb.sv`:
-  the mirror equals 200 random `0x63` answers; a `0x0064` tag selects no sink. 12 planted faults.
+  the mirror equals 200 random `0x63` answers; a `0x0064` tag selects no sink. A flux block whose head changes midway (S10), by ring and by link. 14 planted faults.
 - `tb/de25/minimig_words.sh`: build 2's table (count 4), Minimig.sv's table (count 8: §2, Main's rules, each read
   role's source, DiskStanding's strobe), the fence over 300 records (`minimig_wfence_tb.sv`). 14 planted faults.

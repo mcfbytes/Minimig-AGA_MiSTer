@@ -755,12 +755,13 @@ assign buswr = (reg_address_in[8:1]==DSKDAT[8:1]);
 // MISTER_DE25: a track word strobes as a select-1 data word, never in a write, and pops nothing (de25/BUILD3.md 5)
 wire        trk_stb, std_stb;
 wire [15:0] trk_d, std_d;
+wire  [9:0] trk_tag;
 wire        trk_wr = sel_external ? 1'b0 : trackwr;
 wire [15:0] fdd_status = {sel[1:0], drives[1:0], 1'b1, floppy_zero_active, trk_wr, hostRead, track[7:0]};
 minimig_fdd_trk fdd_trk
 (
 	.clk(clk), .clk7_en(clk7_en), .uio(IO_UIO), .strobe(IO_STROBE), .din(IO_DIN), .status(fdd_status),
-	.io_wait(fdd_lw_wait), .t_stb(trk_stb), .t_d(trk_d), .s_we(fdd_lw_we), .s_wd(fdd_lw_std), .s_stb(std_stb),
+	.io_wait(fdd_lw_wait), .t_stb(trk_stb), .t_d(trk_d), .t_tag(trk_tag), .s_we(fdd_lw_we), .s_wd(fdd_lw_std), .s_stb(std_stb),
 	.s_d(std_d)
 );
 // the role mirrors: {DiskFifo, DiskRequest}, the select-1 beat's three replies
@@ -785,10 +786,17 @@ assign fifo_in[15:0] = _selx ? 16'h0000 : ((trackrd|virtualFloppyMode) ? rx_data
 `endif
 assign flux_fifo_in[15:0] = trackrd ? ext_floppy_rx[15:0] : data_in[15:0];
 
-`ifndef MISTER_DE25
+reg [9:0] hostTrack;
+always @(posedge clk) if (clk7_en & stb7 & ~|cmd_cnt) hostTrack <= {sel, track};
+
+`ifdef MISTER_DE25
+// MISTER_DE25: a ring-1 record's block is for the track of its tag (de25/BUILD3.md 5)
+wire host_trk_ok = (stbdat_t ? trk_tag : hostTrack) == {sel, track};
+assign paula_fifo_wr = virtualFloppyMode ? (stbdat & host_trk_ok) : 
+`else
 wire paula_fifo_wr;
+assign paula_fifo_wr = virtualFloppyMode ? (stbdat & (hostTrack == {sel, track})) : 
 `endif
-assign paula_fifo_wr = virtualFloppyMode ? stbdat : 
                        (flux_inuse ? 1'b0 :
                        (_selx & trackrdok & no_sel_word_clk & ~lenzero) |   // this makes DMA complete properly if it was triggered and nothing is selected
                        (trackrdok & stbdat & ~lenzero) | 
@@ -826,14 +834,14 @@ assign output_fifo_write = flux_inuse ? flux_fifo_wr : paula_fifo_wr;
 assign dskdatr[15:0] = busrd ? (flux_inuse ? flux_fifo_out[15:0] : fifo_out[15:0]) : 16'h00_00;		
 		
 reg virtualFloppyFifoReset;
-reg [3:0] _virtualFloppyFifoResetLastSel;
+reg [4:0] _virtualFloppyFifoResetLastSel;
 reg lastVirtualFloppyMode;
 		
 always @(posedge clk) begin
 	if (clk7_en) begin
-		_virtualFloppyFifoResetLastSel <= _sel;
+		_virtualFloppyFifoResetLastSel <= {side, _sel};
 		lastVirtualFloppyMode <= virtualFloppyMode;		
-		virtualFloppyFifoReset = (((_virtualFloppyFifoResetLastSel != _sel) && (virtualFloppyMode | lastVirtualFloppyMode))) | (_step && !_step_del);
+		virtualFloppyFifoReset = (((_virtualFloppyFifoResetLastSel != {side, _sel}) && (virtualFloppyMode | lastVirtualFloppyMode))) | (_step && !_step_del);
 	end
 end
 		
@@ -865,7 +873,7 @@ assign sync_match = dsksync[15:0]==rx_data[15:0] && stbdat && trackrd;
 
 wire syncint_adf;
 assign syncint_adf = sync_match | ~dmaen & |(~_sel & motor_on & disk_present) & sof;
-assign syncint = flux_inuse ? (~dmaen & ext_floppy_sync) : syncint_adf;
+assign syncint = flux_inuse ? ext_floppy_sync : syncint_adf;
 
 //track read enable / wait for syncword logic
 always @(posedge clk) begin

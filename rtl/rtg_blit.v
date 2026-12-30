@@ -96,7 +96,8 @@ localparam [5:0]
 	ST_PLANAR_BIT_WAIT = 6'd41,
 	ST_VALIDATE = 6'd42,
 	ST_EXECUTE = 6'd43,
-	ST_VALIDATE_RANGE = 6'd44;
+	ST_VALIDATE_RANGE = 6'd44,
+	ST_VALIDATE_RESULT = 6'd45;
 
 `ifdef MISTER_DE25
 `include "de25/rtl/minimig_ddr_map.vh"
@@ -136,6 +137,7 @@ wire row_buffer_write =
 	 state == ST_PLANAR_BIT) &&
 	mem_readdatavalid;
 reg [63:0] copy_word0, copy_word1;
+reg copy_last;
 reg [2:0]  copy_buffer_offset;
 wire [127:0] copy_pair = {copy_word1, copy_word0};
 
@@ -161,6 +163,7 @@ reg [15:0] line_steps_left;
 reg [16:0] line_error;
 reg        line_x_negative, line_y_negative, line_x_major;
 reg  [3:0] line_pixel_left, line_pixel_index;
+reg        line_written;
 reg  [2:0] line_pixel_bytes;
 reg [63:0] line_word;
 reg [31:0] next_line_address;
@@ -202,6 +205,7 @@ reg [3:0] planar_depth;
 reg [3:0] planar_plane;
 reg [7:0] planar_pen;
 reg [11:0] planar_slot_words;
+reg [11:0] planar_slot_base;
 reg [31:0] planar_plane_size;
 reg [31:0] planar_source_bytes;
 reg [31:0] planar_plane_address;
@@ -213,10 +217,18 @@ reg [31:0] dst_remaining, src_remaining;
 reg [31:0] dst_reverse_start, src_reverse_start;
 reg [31:0] plane_span_step;
 reg [15:0] dst_span_count, src_span_count, plane_span_count;
+reg        barrier_passed;
 
 wire reverse_rows = flags_r[2];
-wire [15:0] abs_dx = aux0_r[15] ? (16'd0 - aux0_r[15:0]) : aux0_r[15:0];
-wire [15:0] abs_dy = aux1_r[15] ? (16'd0 - aux1_r[15:0]) : aux1_r[15:0];
+reg [15:0] abs_dx, abs_dy, abs_max, abs_min;
+reg        dx_major;
+always @(posedge clk) begin
+	abs_dx   <= aux0_r[15] ? (16'd0 - aux0_r[15:0]) : aux0_r[15:0];
+	abs_dy   <= aux1_r[15] ? (16'd0 - aux1_r[15:0]) : aux1_r[15:0];
+	dx_major <= abs_dx >= abs_dy;
+	abs_max  <= abs_dx >= abs_dy ? abs_dx : abs_dy;
+	abs_min  <= abs_dx >= abs_dy ? abs_dy : abs_dx;
+end
 wire [2:0] descriptor_bpp = {1'b0,flags_r[1:0]} + 3'd1;
 function [31:0] pixel_row_bytes;
 	input [15:0] pixel_width;
@@ -247,10 +259,25 @@ function [31:0] plane_total_bytes;
 		endcase
 	end
 endfunction
-wire [31:0] template_destination_width = pixel_row_bytes(width_r, descriptor_bpp);
-wire [15:0] template_source_width = (width_r + 7'd7) >> 3;
-wire [15:0] planar_row_bytes = (width_r + 7'd7) >> 3;
-wire [31:0] planar_destination_width = pixel_row_bytes(width_r, descriptor_bpp);
+reg [31:0] destination_width;
+reg [15:0] source_width;
+always @(posedge clk) begin
+	destination_width <= pixel_row_bytes(width_r, descriptor_bpp);
+	source_width      <= (width_r + 7'd7) >> 3;
+end
+wire       plain_copy = op_r == OP_FILL || op_r == OP_COPY;
+reg [31:0] range_dst_width;
+reg [15:0] range_src_width;
+reg        range_reverse, dst_in_range, src_in_range, planes_in_range;
+always @(posedge clk) begin
+	range_dst_width <= plain_copy ? {16'd0,width_r} : destination_width;
+	range_src_width <= plain_copy ? width_r : source_width;
+	range_reverse   <= plain_copy && reverse_rows;
+end
+wire [31:0] template_destination_width = destination_width;
+wire [15:0] template_source_width = source_width;
+wire [15:0] planar_row_bytes = source_width;
+wire [31:0] planar_destination_width = destination_width;
 function [7:0] full_plane_mask;
 	input [3:0] depth;
 	begin
@@ -395,12 +422,11 @@ function [10:0] buffer_word_index;
 endfunction
 
 function [10:0] planar_buffer_index;
-	input [3:0] plane;
-	input [11:0] slot_words;
+	input [11:0] slot_base;
 	input [14:0] source_bit;
-	reg [31:0] total;
+	reg [11:0] total;
 	begin
-		total = plane * slot_words + source_bit[14:6];
+		total = slot_base + source_bit[14:6];
 		planar_buffer_index = total[10:0];
 	end
 endfunction
@@ -480,6 +506,7 @@ always @(posedge clk) begin
 
 	if (reset) begin
 		state <= ST_IDLE;
+		line_written <= 1'b0;
 		busy <= 1'b0;
 		done <= 1'b0;
 		error <= 4'd0;
@@ -534,6 +561,7 @@ always @(posedge clk) begin
 					planar_plane_size <= 32'd0;
 					plane_span_step <= sstride;
 					plane_span_count <= height;
+					barrier_passed <= 1'b0;
 					state <= ST_START_BARRIER;
 					barrier_req <= 1'b1;
 				end
@@ -558,9 +586,12 @@ always @(posedge clk) begin
 					plane_span_step <= plane_span_step << 1;
 					plane_span_count <= plane_span_count >> 1;
 				end
-				if (barrier_ack && !dst_span_count &&
-				    !src_span_count && !plane_span_count) begin
+				if (barrier_ack) begin
 					barrier_req <= 1'b0;
+					barrier_passed <= 1'b1;
+				end
+				if ((barrier_ack || barrier_passed) && !dst_span_count &&
+				    !src_span_count && !plane_span_count) begin
 					planar_source_bytes <= plane_total_bytes(planar_plane_size, aux1_r[11:8]);
 					state <= ST_VALIDATE;
 				end
@@ -576,34 +607,24 @@ always @(posedge clk) begin
 			end
 
 			ST_VALIDATE_RANGE: begin
+				dst_in_range <= range_ok_span(dst_r, dst_span_acc, range_dst_width, range_reverse,
+				                              dst_remaining, dst_reverse_start);
+				src_in_range <= range_ok_span(src_r, src_span_acc, range_src_width, range_reverse,
+				                              src_remaining, src_reverse_start);
+				planes_in_range <= src_r < RTG_DDR_BYTE_SIZE &&
+				    planar_source_bytes <= src_remaining &&
+				    (descriptor_bpp == 1 || aux0_r <= RTG_DDR_BYTE_SIZE - 32'd1024);
+				state <= ST_VALIDATE_RESULT;
+			end
+
+			ST_VALIDATE_RESULT: begin
 				case(op_r)
 					OP_FILL:
-						command_valid <= command_valid &&
-						    range_ok_span(dst_r, dst_span_acc, width_r, reverse_rows,
-						                  dst_remaining, dst_reverse_start);
-					OP_COPY:
-						command_valid <= command_valid &&
-						    range_ok_span(dst_r, dst_span_acc, width_r, reverse_rows,
-						                  dst_remaining, dst_reverse_start) &&
-						    range_ok_span(src_r, src_span_acc, width_r, reverse_rows,
-						                  src_remaining, src_reverse_start);
-					OP_TEMPLATE:
-						command_valid <= command_valid &&
-						    range_ok_span(dst_r, dst_span_acc,
-						                  template_destination_width, 1'b0,
-						                  dst_remaining, dst_reverse_start) &&
-						    range_ok_span(src_r, src_span_acc,
-						                  template_source_width, 1'b0,
-						                  src_remaining, src_reverse_start);
+						command_valid <= command_valid && dst_in_range;
+					OP_COPY, OP_TEMPLATE:
+						command_valid <= command_valid && dst_in_range && src_in_range;
 					OP_PLANAR:
-						command_valid <= command_valid &&
-						    range_ok_span(dst_r, dst_span_acc,
-						                  planar_destination_width, 1'b0,
-						                  dst_remaining, dst_reverse_start) &&
-						    src_r < RTG_DDR_BYTE_SIZE &&
-						    planar_source_bytes <= src_remaining &&
-						    (descriptor_bpp == 1 ||
-						     aux0_r <= RTG_DDR_BYTE_SIZE - 32'd1024);
+						command_valid <= command_valid && dst_in_range && planes_in_range;
 					default:;
 				endcase
 				state <= ST_EXECUTE;
@@ -627,13 +648,13 @@ always @(posedge clk) begin
 					read_buffer_index <= 12'd0;
 					state <= ST_COPY_READ_CMD;
 				end else if (op_r == OP_LINE) begin
-					line_long <= abs_dx >= abs_dy ? abs_dx : abs_dy;
-					line_short <= abs_dx >= abs_dy ? abs_dy : abs_dx;
-					line_x_major <= abs_dx >= abs_dy;
+					line_long <= abs_max;
+					line_short <= abs_min;
+					line_x_major <= dx_major;
 					line_x_negative <= aux0_r[15];
 					line_y_negative <= aux1_r[15];
-					line_error <= (abs_dx >= abs_dy ? abs_dx : abs_dy) >> 1;
-					line_steps_left <= abs_dx >= abs_dy ? abs_dx : abs_dy;
+					line_error <= abs_max >> 1;
+					line_steps_left <= abs_max;
 					line_address <= dst_r;
 					line_pixel_bytes <= {1'b0,flags_r[1:0]} + 3'd1;
 					pixel_colour <= arg0_r;
@@ -766,16 +787,16 @@ always @(posedge clk) begin
 			end
 
 			ST_COPY_LOAD0: begin
-				if (row_read_address == 11'd2047)
-					copy_word1 <= 64'd0;
-				else
+				copy_word1 <= 64'd0;
+				copy_last <= row_read_address == 11'd2047;
+				if (row_read_address != 11'd2047)
 					row_read_address <= row_read_address + 1'b1;
 				state <= ST_COPY_LOAD1;
 			end
 
 			ST_COPY_LOAD1: begin
 				copy_word0 <= row_read_data;
-				state <= row_read_address == 11'd2047 ? ST_COPY_PACK : ST_COPY_LOAD2;
+				state <= copy_last ? ST_COPY_PACK : ST_COPY_LOAD2;
 			end
 
 			ST_COPY_LOAD2: begin
@@ -853,11 +874,15 @@ always @(posedge clk) begin
 			end
 
 			ST_LINE_WRITE_SEND: begin
-				mem_write <= 1'b1;
+				mem_write <= !line_written;
 				mem_writedata <= pending_data;
 				mem_byteenable <= pending_be;
 				if (mem_write && !mem_waitrequest) begin
 					mem_write <= 1'b0;
+					line_written <= 1'b1;
+				end
+				if (line_written) begin
+					line_written <= 1'b0;
 					line_pixel_address <= line_pixel_address + pending_bytes;
 					line_pixel_left <= line_pixel_left - pending_bytes[3:0];
 					line_pixel_index <= line_pixel_index + pending_bytes[3:0];
@@ -1030,6 +1055,7 @@ always @(posedge clk) begin
 					state <= ST_ERROR;
 				end else begin
 					planar_plane <= 4'd0;
+					planar_slot_base <= 12'd0;
 					planar_plane_address <= row_src;
 					state <= ST_PLANAR_PLANE_CMD;
 				end
@@ -1045,7 +1071,7 @@ always @(posedge clk) begin
 					read_address <= rtg_word_address(next_src & 32'hfffffff8);
 					read_words_left <= words_for_bytes(next_src[2:0],
 					                                  planar_row_bytes);
-					read_buffer_index <= planar_plane * planar_slot_words;
+					read_buffer_index <= planar_slot_base;
 					state <= ST_PLANAR_PLANE_DATA;
 				end
 			end
@@ -1054,6 +1080,7 @@ always @(posedge clk) begin
 				if (!read_words_left) begin
 					planar_plane_address <= planar_plane_address + planar_plane_size;
 					planar_plane <= planar_plane + 1'b1;
+					planar_slot_base <= planar_slot_base + planar_slot_words;
 					state <= ST_PLANAR_PLANE_CMD;
 				end else begin
 					next_burst = read_words_left > {7'd0,MAX_BURST} ?
@@ -1092,6 +1119,7 @@ always @(posedge clk) begin
 					end
 				end else begin
 					planar_plane <= 4'd0;
+					planar_slot_base <= 12'd0;
 					planar_pen <= 8'd0;
 					state <= ST_PLANAR_BIT_LOAD;
 				end
@@ -1101,8 +1129,7 @@ always @(posedge clk) begin
 				next_src = {29'd0,planar_plane_low[planar_plane]} << 3;
 				next_src = next_src + template_pixel;
 				src_total <= next_src[14:0];
-				row_read_address <= planar_buffer_index(planar_plane,
-				                                        planar_slot_words,
+				row_read_address <= planar_buffer_index(planar_slot_base,
 				                                        next_src[14:0]);
 				state <= ST_PLANAR_BIT_WAIT;
 			end
@@ -1133,6 +1160,7 @@ always @(posedge clk) begin
 					end
 				end else begin
 					planar_plane <= planar_plane + 1'b1;
+					planar_slot_base <= planar_slot_base + planar_slot_words;
 					state <= ST_PLANAR_BIT_LOAD;
 				end
 			end

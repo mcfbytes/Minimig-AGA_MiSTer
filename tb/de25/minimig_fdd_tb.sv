@@ -294,6 +294,28 @@ initial begin
 	chk(nwr_r == wr0, $sformatf("S8b: %0d track words written during a write request", nwr_r - wr0));
 	store(16'h1001);
 
+	// S10: a flux image's block with the head changed in its middle: the rest is the other side's, dropped (cd7b8c1)
+	restart(0); link(0, 1, 16'h1101, 0, 0, 0, 0); store(16'h1101);
+	clk7(20);
+	chk(R.virtualFloppyMode === 1'b1 && L.virtualFloppyMode === 1'b1, "S10: flux mode");
+	for (k = 0; k < 2; k = k + 1) begin
+		cnt0 = nwr_r; wr0 = 0; j = nwr_l;
+		fork
+			begin if (k == 0) record(rd_r[15:0], 100, 5200); else link(0, 3, 16'h1101, 0, 0, 100, 5200); end
+			begin
+				for (i = 0; i < 5000 && (k == 0 ? nwr_r - cnt0 : nwr_l - j) < 40; i = i + 1) @(negedge clk);
+				chk((k == 0 ? nwr_r - cnt0 : nwr_l - j) == 40, $sformatf("S10.%0d: the block's first words", k));
+				side = ~side; clk7(3);
+				wr0 = k == 0 ? nwr_r : nwr_l;
+				chk((k == 0 ? R.fifo_cnt : L.fifo_cnt) == 0, $sformatf("S10.%0d: the FIFO holds the old side's words", k));
+			end
+		join
+		chk((k == 0 ? nwr_r : nwr_l) == wr0, $sformatf("S10.%0d: %0d words of the old side written", k, (k == 0 ? nwr_r : nwr_l) - wr0));
+		cnt0 = nwr_r;
+		if (k == 0) begin record(rd_r[15:0], 10, 5400); chk(nwr_r == cnt0 + 10, $sformatf("S10: a block of the new side wrote %0d of 10", nwr_r - cnt0)); end
+	end
+	side = 1; store(16'h1001); link(0, 1, 16'h1001, 0, 0, 0, 0);
+
 	// S9: the status across drive, head, track, sync, drives and zero-active
 	restart(0);
 	_sel = 4'b1101; clk7(4); mirror("S9 drive 1");

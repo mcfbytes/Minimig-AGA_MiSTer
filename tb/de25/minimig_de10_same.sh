@@ -8,11 +8,11 @@
 # base so an `include "sys/..." reads the same text on both sides. The allowlist is tb/de25/minimig_de10_same.allow
 # (Rule B, as the framework's): it has no entry, so every set must give the base's stream. The control: a file with
 # MISTER_DE25 code preprocesses to a different stream with MISTER_DE25 than without, unless its edits are comments.
-# usage: tb/de25/minimig_de10_same.sh [BASE]   (default 375e344, upstream, the commit the branch was cut from)
+# usage: tb/de25/minimig_de10_same.sh [BASE]   (default 484b1b9, upstream, the last commit merged)
 # env:   DE25_TB_OUT (default tb/out/de25); DE25_TB_IMAGE as tb/de25/top.sh, when the host has no iverilog
 set -eu
 cd "$(dirname "$0")/../.."
-BASE=${1:-375e344}
+BASE=${1:-484b1b9}
 O=${DE25_TB_OUT:-tb/out/de25}
 B="$O/base-$BASE"
 if [ -z "${DE25_TB_INNER:-}" ]; then

@@ -14,6 +14,7 @@ module minimig_fdd_trk
 	output reg         io_wait = 1'b0,
 	output reg         t_stb = 1'b0,   // one clk7_en sample: a track data word in t_d
 	output reg  [15:0] t_d = 16'd0,
+	output reg   [9:0] t_tag = 10'd0,  // the record's {drive, track}, from its tag
 	input  wire        s_we,           // a DiskStanding store
 	input  wire [15:0] s_wd,
 	output reg         s_stb = 1'b0,   // one clk7_en sample: the stored word in s_d
@@ -36,6 +37,7 @@ always @(posedge clk) begin
 		if (strobe) begin
 			if (n != 2'd2) n <= n + 2'd1;
 			if (n == 2'd0) trk <= din == 16'h0064;
+			if (n == 2'd1) t_tag <= {din[15:14], din[7:0]};
 			if (n == 2'd1) ok <= trk && ((din ^ status) & 16'h01FF) == 16'd0;
 			if (n == 2'd2 && ok) begin
 				t_d     <= din;

@@ -48,6 +48,8 @@ fault no_store_dma      rtl/paula_floppy.v 's/|| std_stb || (flux_inuse)/|| (flu
 fault store_no_present  rtl/paula_floppy.v 's/disk_present\[3:0\]} <= std_d\[11:0\];/disk_present[3:0]} <= 12'"'"'d0;/'
 fault fifo_swap         rtl/paula_floppy.v 's/fdd_lw_rd <= {hostRead ?/fdd_lw_rd <= {trk_wr ?/'
 fault sync_on_rx_data   rtl/paula_floppy.v 's/dsksync\[15:0\]==rxd\[15:0\]/dsksync[15:0]==rx_data[15:0]/'
+fault old_side_ring     rtl/paula_floppy.v 's/(stbdat_t ? trk_tag : hostTrack) == {sel, track}/stbdat_t | (hostTrack == {sel, track})/'
+fault old_side_link     rtl/paula_floppy.v 's/(stbdat_t ? trk_tag : hostTrack) == {sel, track}/~stbdat_t | (trk_tag == {sel, track})/'
 fault tag_no_track      de25/rtl/minimig_fdd_trk.sv "s/16'h01FF) == 16'd0/16'h0100) == 16'd0/"
 fault tag_no_read_bit   de25/rtl/minimig_fdd_trk.sv "s/16'h01FF) == 16'd0/16'h00FF) == 16'd0/"
 fault no_io_wait        de25/rtl/minimig_fdd_trk.sv "s/io_wait <= 1'b1;/io_wait <= 1'b0;/"
