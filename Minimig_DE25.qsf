@@ -91,9 +91,6 @@ set_location_assignment IOPLL_X121_Y6_N846  -to "sys_top|pll_audio|de25_pll_audi
 set_location_assignment IOPLL_X63_Y0_N0     -to "sys_top|pll_up|de25_pll_up|tennm_ph2_iopll"
 set_location_assignment IOPLL_X63_Y0_N91    -to "sys_top|emu|pll|pll_core|de25_pll_core|tennm_ph2_iopll"
 set_location_assignment IOPLL_X106_Y2_N346  -to "sys_top|emu|pll|pll_vid|de25_pll_vid|tennm_ph2_iopll"
-# HDMI_TX_CLK's clock over both sectors, as the pixel bus's own: a one-sector wire came 0.14 ns earlier (de25/NOTES.md)
-set_instance_assignment -name CLOCK_REGION "SX0 SY0 SX1 SY0" -to "sys_top|pll_pix|outclk_1"
-set_instance_assignment -name CLOCK_REGION "SX0 SY0 SX1 SY0" -to "sys_top|clk_hdmi_tx"
 
 set_global_assignment -name VERILOG_INPUT_VERSION SYSTEMVERILOG_2005
 set_global_assignment -name VERILOG_CONSTANT_LOOP_LIMIT 2000000

@@ -47,7 +47,7 @@
 # a .pin whose HPS and EMIF banks lack one de25_banks.txt records (hps-emif-banks: the floor); (S) de25/de25.sdc not
 # listed once in the qsf before its first IP_FILE line, or listed by a qip too (clk_bf23 and clk_v16 must be on their
 # pads before any IOPLL's SDC is read); (T) route A (docs/DE25-VIDEO-INTERFACE.md): de25/ip/make-ip.sh's PIX_TX_PS
-# (HDMI_TX_CLK's phase) not one whole number of ps in 5400..6000 (V16's site IOPLL_X106_Y53_N346), not
+# (HDMI_TX_CLK's phase) not one whole number of ps in 5600..5760 (V16's site IOPLL_X106_Y53_N346), not
 # de25_map.vh's DE25_PIX_TX_PS (de25_pll_seq keeps it in every mode), or not what de25_pll_pix (M 297 N 5 C 20, the
 # HVIO reconfiguration port) is made with, or (after a fit) that output not 148.5 MHz, its phase outside the window or
 # more than half a VCO phase step (1/16 VCO period) from PIX_TX_PS, or (with MISTER_DE25_VIDEO, or when the qsf lists
@@ -552,7 +552,7 @@ elif s2[0]:
     print('lint-a5: (G) the second SDRAM bus on JP2: macro, pins, I/O registers and constraints')
 
 # ---- (T) HDMI_TX_CLK's phase: pll_pix outclk1 PIX_TX_PS after clk_hdmi, inside route A's window (make-ip.sh)
-TX_HALF_PS, TX_LO_PS, TX_HI_PS = 3367, 5400, 6000
+TX_HALF_PS, TX_LO_PS, TX_HI_PS = 3367, 5600, 5760
 PIX_SITE = 'IOPLL_X106_Y53_N346'
 mk = open(os.path.join(root, 'de25/ip/make-ip.sh')).read().splitlines()
 tx_defs = [l for l in mk if re.match(r'\s*PIX_TX_PS=', l)]

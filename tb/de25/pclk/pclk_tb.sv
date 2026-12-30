@@ -193,7 +193,7 @@ initial begin
 	#(25_000_000);   // the identity and plan latches (5x the bus), the shadow copy
 	seq_idle;
 	rd(10'd0, v); check(v == 32'h50434C4B, $sformatf("MAGIC 0x%h", v));
-	rd(10'd1, v); check(v == {8'h01, 8'h01, 16'd5555}, $sformatf("INFO 0x%h", v));
+	rd(10'd1, v); check(v == {8'h01, 8'h01, 16'd5681}, $sformatf("INFO 0x%h", v));
 	rd(10'd4, st);
 `ifdef SC_ABSENT
 	check(!st[6] && !st[7], $sformatf("no chip: not present, not usable: STATUS 0x%h", st));

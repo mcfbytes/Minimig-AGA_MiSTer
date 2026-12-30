@@ -372,11 +372,10 @@ its PLL's reference), and the key debouncer (a sample every 100,002 cycles, `btn
   The picture hid it: the frame count ran, and the transmitter keeps the set-up of the core loaded before.
   `lint-a5.sh` (P) fails a fit with `pll_pix` anywhere but `IOPLL_X106_Y53_N346`, or `pll_audio` at an HVIO IOPLL
   on `clk50`.
-- `HDMI_TX_CLK` is `pll_pix` outclk1, `make-ip.sh`'s `PIX_TX_PS` = 5555 ps after `clk_hdmi` (a time, kept in every
-  mode by `de25_pll_seq`; 16.5 VCO periods at 2970 MHz, register `0x0520880A`), equal to `de25_map.vh`'s
-  `DE25_PIX_TX_PS`. The window at route A's site, `IOPLL_X106_Y53_N346`, is 5400..6000 ps: setup needs about 5260 ps
-  (fit 10), hold at 148.5 MHz at most about 6138 ps (docs/DE25-VIDEO-INTERFACE.md section 4, which also has the
-  history of 4840 and 5008 ps at the earlier IO96B sites). `de25_lw.sdc`'s output delays are the ADV7513's setup
+- `HDMI_TX_CLK` is `pll_pix` outclk1, `make-ip.sh`'s `PIX_TX_PS` = 5681 ps after `clk_hdmi` (a time, kept in every
+  mode by `de25_pll_seq`; 135 eighths of a VCO period at 2970 MHz, register `0x0538880A`), equal to `de25_map.vh`'s
+  `DE25_PIX_TX_PS`. The window at route A's site, `IOPLL_X106_Y53_N346`, is 5600..5760 ps, the middle of what 168
+  fits leave (docs/DE25-VIDEO-INTERFACE.md section 4, "Why 5681 ps"). `de25_lw.sdc`'s output delays are the ADV7513's setup
   1.8 ns and hold 1.3 ns, another project's reading of the datasheet paired with its board sweep (de25-nano-debian,
   MIT: `fpga/constraints/hdmi_io.sdc:4-6,13-14`; we do not hold the sheet). `hdmi_tx_clk` takes outclk1's waveform (no
   phase in the SDC). `lint-a5.sh` (T) fails a `PIX_TX_PS` outside the window or not `DE25_PIX_TX_PS`, and, after a

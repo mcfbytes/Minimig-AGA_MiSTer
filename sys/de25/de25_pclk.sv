@@ -25,7 +25,7 @@ module de25_pclk #(
 	parameter integer SI        = 1,                 // the Si5332 master and vsync_adjust=2 are built
 	parameter integer REF_KHZ   = 50000,
 	parameter integer FMAX_KHZ  = 148500,
-	parameter integer TX_PS     = 5555,
+	parameter integer TX_PS     = 5681,
 	parameter integer ID_CY     = CLK_HZ / 100,      // the bench shortens these
 	parameter integer FLIP_CY   = CLK_HZ / 1000,
 	parameter integer LOCK_WAIT = 5000,

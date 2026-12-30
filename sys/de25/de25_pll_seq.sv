@@ -26,7 +26,7 @@
 module de25_pll_seq #(
 	parameter integer REF_KHZ      = 50000,       // the reference (V16) the limits are computed for
 	parameter integer FMAX_KHZ     = 148500,      // the output frequency the build is timed at: never exceeded
-	parameter integer TX_PS        = 5555,        // HDMI_TX_CLK (C1) after outclk0, ps; rounded up to a VCO/8 step
+	parameter integer TX_PS        = 5681,        // HDMI_TX_CLK (C1) after outclk0, ps; rounded up to a VCO/8 step
 	parameter integer LOCK_WAIT    = 5000,        // cycles before locked is looked at
 	parameter integer LOCK_TMO     = 5_000_000,   // cycles without lock: timeout (100 ms at 50 MHz)
 	parameter integer INIT_DELAY   = 50_000,      // cycles locked before the shadow copy is read (1 ms)

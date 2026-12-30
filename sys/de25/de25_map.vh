@@ -153,7 +153,7 @@
 `define DE25_PCLK_PAGE          9'h013
 // HDMI_TX_CLK's delay after clk_hdmi, ps, in every mode: make-ip.sh's PIX_TX_PS (lint-a5.sh (T) checks they agree)
 `ifndef DE25_PIX_TX_PS
-`define DE25_PIX_TX_PS          5555
+`define DE25_PIX_TX_PS          5681
 `endif
 // bench (MISTER_DE25_LP4B_PROBE): de25_lp4b_probe's page
 `define DE25_LP4B_PAGE          9'h014

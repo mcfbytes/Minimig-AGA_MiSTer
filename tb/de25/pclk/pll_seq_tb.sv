@@ -55,7 +55,7 @@ begin
 	step_ps = 1.0e6 / pll.vco_mhz() / 8.0;
 	check(w_stat[31:29] == 1 && pll.mt(pll.r[16]) == m && pll.nt(pll.r[16]) == n && pll.ct(pll.r[23]) == c &&
 	      pll.ct(pll.r[24]) == c && lk && w_app[31] && w_app[8:0] == m && w_app[26:18] == n && w_app[17:9] == c &&
-	      pll.tx_ps() >= 5555.0 && pll.tx_ps() < 5555.0 + step_ps && pll.writes > w0,
+	      pll.tx_ps() >= 5681.0 && pll.tx_ps() < 5681.0 + step_ps && pll.writes > w0,
 	      $sformatf("M %0d N %0d C %0d: %0.4f MHz, C1 at %0.1f ps (step %0.1f), STAT 0x%h, APP 0x%h", m, n, c,
 	                pll.fout_mhz(), pll.tx_ps(), step_ps, w_stat, w_app));
 	$display("  M %0d N %0d C %0d: %0.4f MHz, VCO %0.0f, C1 at %0.1f ps, steps %0d", m, n, c, pll.fout_mhz(),
@@ -89,9 +89,9 @@ integer w0, k;
 initial begin
 	repeat (10) @(posedge clk); rst = 0;
 	idle;
-	check(w_r5c == 32'h0500080A && w_r60 == 32'h0520880A && w_stat[2] && w_stat[1] && !w_stat[0],
+	check(w_r5c == 32'h0500080A && w_r60 == 32'h0538880A && w_stat[2] && w_stat[1] && !w_stat[0],
 	      $sformatf("shadow copy read: C0 0x%h C1 0x%h", w_r5c, w_r60));
-	// mode changes across the range: C1 lands 5555 ps after C0, rounded up to the VCO's step
+	// mode changes across the range: C1 lands 5681 ps after C0, rounded up to the VCO's step
 	good(297, 5, 40);    // 74.25 MHz
 	good(216, 4, 100);   // 27
 	good(208, 4, 40);    // 65
@@ -100,8 +100,8 @@ initial begin
 	good(12, 1, 24);     // 25, VCO 600 (the lowest)
 	good(64, 1, 32);     // 100, VCO 3200 (the highest)
 	good(320, 5, 510);   // 6.27, M and C at their limits, N 5
-	good(297, 5, 20);    // 148.5, as compiled: C1 back at preset 17, mux 4
-	check(pll.r[24] == 32'h0520880A, $sformatf("C1 at 148.5 MHz = the compiled 0x0520880A: 0x%h", pll.r[24]));
+	good(297, 5, 20);    // 148.5, as compiled: C1 back at preset 17, mux 7
+	check(pll.r[24] == 32'h0538880A, $sformatf("C1 at 148.5 MHz = the compiled 0x0538880A: 0x%h", pll.r[24]));
 	// the same setting again: no write
 	w0 = pll.writes; request(297, 5, 20); idle;
 	check(w_stat[31:29] == 3 && pll.writes == w0, $sformatf("same setting: no write, STAT 0x%h", w_stat));

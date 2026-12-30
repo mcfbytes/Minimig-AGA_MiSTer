@@ -140,13 +140,13 @@ set, and a request waits.
 The shell launches the pixel bus on `outclk0`'s rising edge and forwards `outclk1` as `HDMI_TX_CLK`. The ADV7513
 samples on `HDMI_TX_CLK`'s rising edge. Setup at its pins depends only on how long after the launch the edge comes,
 a time. Hold depends on how long before the next launch it comes, which is the pixel period minus that time. So the
-framework keeps the delay **constant in time** in every mode, `PIX_TX_PS` = 5555 ps (`de25/ip/make-ip.sh`, the
+framework keeps the delay **constant in time** in every mode, `PIX_TX_PS` = 5681 ps (`de25/ip/make-ip.sh`, the
 same figure as `DE25_PIX_TX_PS` in `de25_map.vh`):
 
 - setup is then the same in every mode as in the compiled one;
 - hold slack grows by (T − 6734 ps) as the pixel period T grows. The edge is rounded up to the next VCO/8 step, at most
-  1/(8 × VCO) later (208 ps at VCO 600 MHz), which uses up some hold. At 148.5 MHz there is no room for that, so
-  FMAX is the compiled frequency.
+  1/(8 × VCO) later (208 ps at VCO 600 MHz), which uses up some hold. FMAX is the compiled
+  frequency, which is what the build is timed at.
 
 The host sends nothing for this. The sequencer derives the phase from M and N:
 
@@ -157,26 +157,51 @@ C1 phase = C0's compiled {preset × 8 + mux} + steps
 
 It writes C1 (register `0x60`) with C0's high/low/bypass/odd and that phase: bits 18:11 preset (whole VCO
 periods), 21:19 phase-mux (eighths). At the compiled setting (M 297, N 5, VCO 2970 MHz) this gives exactly the
-compiled register `0x0520880A`: preset 17, mux 4, 132 steps after C0's preset 1, 5555.6 ps. The board read back the
-same value (probe/clk board run, 2026-12-09). SEQ_PHASE shows the steps and the phase written.
+compiled register `0x0538880A`: preset 17, mux 7, 135 steps after C0's preset 1, 5681.8 ps. At 5555 ps, the figure
+until 2026-12-30, it was `0x0520880A`, and the board read that back (probe/clk board run, 2026-12-09). SEQ_PHASE shows the steps and the phase written.
 
 Examples (bench `pll_seq`, model of the port):
 
 | M | N | C | f (MHz) | VCO | HDMI_TX_CLK after clk_hdmi |
 |---|---|---|---|---|---|
-| 297 | 5 | 20 | 148.5 | 2970 | 5555.6 ps |
-| 297 | 5 | 40 | 74.25 | 2970 | 5555.6 ps |
-| 216 | 4 | 100 | 27 | 2700 | 5555.6 ps |
-| 208 | 4 | 40 | 65 | 2600 | 5576.9 ps |
-| 192 | 4 | 32 | 75 | 2400 | 5572.9 ps |
-| 12 | 1 | 24 | 25 | 600 | 5625.0 ps |
-| 64 | 1 | 32 | 100 | 3200 | 5585.9 ps |
+| 297 | 5 | 20 | 148.5 | 2970 | 5681.8 ps |
+| 297 | 5 | 40 | 74.25 | 2970 | 5681.8 ps |
+| 216 | 4 | 100 | 27 | 2700 | 5694.4 ps |
+| 208 | 4 | 40 | 65 | 2600 | 5721.2 ps |
+| 192 | 4 | 32 | 75 | 2400 | 5729.2 ps |
+| 12 | 1 | 24 | 25 | 600 | 5833.3 ps |
+| 64 | 1 | 32 | 100 | 3200 | 5703.1 ps |
 
-Lint rule T (`de25/tools/lint-a5.sh`), restated for route A: `PIX_TX_PS` is in 5400..6000 ps. That window is the
-fitted site's: setup needs about 5260 ps (fit 10), and hold at 148.5 MHz needs at most about 6138 ps. `PIX_TX_PS`
+Lint rule T (`de25/tools/lint-a5.sh`), restated for route A: `PIX_TX_PS` is in 5600..5760 ps, the middle of the
+window below. `PIX_TX_PS`
 equals `DE25_PIX_TX_PS`, `de25_pll_pix` is made as `mkpll_adv 50 297 5 "20 20@${PIX_TX_PS}ps"` with the HVIO
 reconfiguration port, and after a fit its second output is 148.5 MHz within half a step of `PIX_TX_PS`. Rule P
 requires `pll_pix` at `IOPLL_X106_Y53_N346`. It still refuses `pll_audio` at an HVIO site on `clk50`.
+
+**Why 5681 ps.** The fitter picks the clock wires of both outputs, and `HDMI_TX_CLK`'s wire alone moves the edge by
+0.14 ns and more. Over 168 fits at 5555 ps, the slacks at 148.5 MHz were:
+
+| | worst fit | best fit |
+|---|---|---|
+| setup | −0.010 ns | +0.532 ns |
+| hold | +0.329 ns | +0.654 ns |
+
+Three fits of one core missed by 0.007 ns with two seeds: the choice of wire does not follow the seed. A
+`CLOCK_REGION` on the wire would only steer that choice. Moving the edge 3 steps (+126 ps) puts the worst fit inside the
+window on both sides. With the worst setup and the worst hold of those fits taken together (COMPUTED):
+
+| f (MHz) | M / N / C | 5555 ps: setup / hold (ns) | 5681 ps: setup / hold (ns) |
+|---|---|---|---|
+| 148.5 | 297 / 5 / 20 | −0.010 / +0.329 | +0.116 / +0.203 |
+| 148.333 | 178 / 3 / 20 | −0.004 / +0.330 | +0.123 / +0.204 |
+| 146.25 | 234 / 4 / 20 | −0.010 / +0.433 | +0.118 / +0.304 |
+| 138.5 | 277 / 5 / 20 | +0.030 / +0.775 | +0.120 / +0.685 |
+| 108 | 216 / 4 / 25 | −0.010 / +2.854 | +0.129 / +2.715 |
+| 74.25 | 297 / 5 / 40 | −0.010 / +7.063 | +0.116 / +6.937 |
+| 27 | 216 / 4 / 100 | −0.010 / +30.632 | +0.129 / +30.493 |
+| any setting the sequencer takes | 238,083 settings | −0.010 / +0.235 | +0.116 / +0.114 |
+
+A fourth step would leave +0.088 ns of hold at the worst setting, so three is the middle.
 
 ## 5. vsync_adjust=2
 

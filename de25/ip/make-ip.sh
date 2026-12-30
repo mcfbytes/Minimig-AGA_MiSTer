@@ -67,9 +67,9 @@
 # a place for one selector with ENABLE, not for a set. Ports inclk0x, inclk1x, clkselect, outclk.
 #
 # PIX_TX_PS: HDMI_TX_CLK's phase, ps after clk_hdmi's rising edge, a TIME, kept in every mode (de25_pll_seq rounds it
-# up to the VCO's 1/8 step); route A's site IOPLL_X106_Y53_N346 needs 5400..6000 (lint-a5.sh (T); docs/DE25-VIDEO-INTERFACE.md).
-# 5555 = 16.5 VCO periods at 2970 MHz; it must equal de25_map.vh's DE25_PIX_TX_PS.
-PIX_TX_PS=5555
+# up to the VCO's 1/8 step); route A's site IOPLL_X106_Y53_N346 needs 5600..5760 (lint-a5.sh (T); docs/DE25-VIDEO-INTERFACE.md).
+# 5681 = 135 eighths of a VCO period at 2970 MHz; it must equal de25_map.vh's DE25_PIX_TX_PS.
+PIX_TX_PS=5681
 set -eu
 prog=${0##*/}
 REF_MHZ=${1:-50}

@@ -403,7 +403,7 @@ and V16 at the top of the trim window, and the manifest records it. Before relea
 | PLL | output | VCO ÷ C | reference, site | feeds |
 |---|---|---|---|---|
 | `pll_ddr` | 100 MHz | 3200 ÷ 32 | `clk_br` (BF23), `IOPLL_X121_Y31_N846` | the DDR port, `ddr_axi4`, `ascal`'s memory side |
-| `pll_pix` | 148.5 MHz, twice, as compiled | 2970 ÷ 20 | V16's pad, `IOPLL_X106_Y53_N346` | the HDMI pixel clock, and `HDMI_TX_CLK` 5555 ps later; reconfigured per video mode |
+| `pll_pix` | 148.5 MHz, twice, as compiled | 2970 ÷ 20 | V16's pad, `IOPLL_X106_Y53_N346` | the HDMI pixel clock, and `HDMI_TX_CLK` 5681 ps later; reconfigured per video mode |
 | `pll_audio` | 24.5763 MHz | 2900 ÷ 118 | `clk50` (BF23), `IOPLL_X63_Y0_N0` | audio, the ADV7513's audio clock and I2C (24.576 is wanted: +11 ppm) |
 | core `pll` | 20 MHz (Template) | 3200 ÷ 160 | `CLK_50M` (BF23), `IOPLL_X63_Y0_N91` | the core |
 
@@ -452,9 +452,8 @@ limit is `BASE + (HEIGHT + 1) × STRIDE + ceil(WIDTH × 4 ÷ N_BURST) × N_BURST
 `0xBF81_3400`.
 
 **The HDMI clock's phase.** The ADV7513 samples the pixel bus on `HDMI_TX_CLK`, a second output of `pll_pix`
-5555 ps after the pixel clock, the same time in every mode (the shell derives the phase from each mode's M and N).
-At route A's site, `IOPLL_X106_Y53_N346`, `lint-a5.sh` (T) keeps it in 5400 to 6000 ps (setup needs about 5260 ps,
-hold at 148.5 MHz at most about 6138 ps). [DE25-VIDEO-INTERFACE.md](../docs/DE25-VIDEO-INTERFACE.md) section 4 has
+5681 ps after the pixel clock, the same time in every mode (the shell derives the phase from each mode's M and N).
+At route A's site, `IOPLL_X106_Y53_N346`, `lint-a5.sh` (T) keeps it in 5600 to 5760 ps. [DE25-VIDEO-INTERFACE.md](../docs/DE25-VIDEO-INTERFACE.md) section 4 has
 the derivation and the history of the earlier figures.
 
 [CLAUDE.md](CLAUDE.md), "The video path", holds the rest: `ddr_axi4`'s parameters and clock limits, `DDR_STAT`, the

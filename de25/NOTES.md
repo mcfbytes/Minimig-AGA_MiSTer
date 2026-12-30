@@ -246,15 +246,13 @@ DE10; a CD32 title that loads to fast RAM; an RTG copy from fast RAM; twenty PAL
 - A reset of the core alone (`reset_d`) inside a read was fixed in 59a0946; the words still come, so it clears nothing here.
 - `tb/de25/minimig_split.sh` has the warm reboots, and a planted fault for each half.
 
-## HDMI_TX_CLK's clock wire (trial, not built)
+## HDMI_TX_CLK's phase
 
 - With the framework of 811fc6e the HDMI data miss setup by 0.007 ns, the same with two seeds. Released build: +0.169.
-- Same PLL site, clock regions, pad registers and set of clocks. The fitter took other wires for two clocks: `outclk1` reaches
-  the HDMI_TX_CLK pad 0.14 ns earlier (1.799 ns, 1.94 ns before), `outclk0` the pad registers 0.03 ns later (2.338, 2.312).
-- `outclk1` feeds one pad and gets a region of one sector, `outclk0` one of two. The qsf gives `outclk1` the same two sectors.
-  Phase and output delays are unchanged.
-- To check in the fit: the report's clock region of `outclk1` reads (0, 0) to (1, 0), the assignment is not in "Ignored
-  Assignments", hdmi_tx_clk meets setup and hold (hold was +0.654, the longer wire takes from it).
+  The sites and registers are the same; the fitter took a wire 0.14 ns shorter for `outclk1`.
+- `CLOCK_REGION` on `sys_top|pll_pix|outclk_1` and `sys_top|clk_hdmi_tx` was ignored by the fitter (r16): no such names.
+- The framework's `PIX_TX_PS` 5681 (docs/DE25-VIDEO-INTERFACE.md section 4) repairs it for any wire seen so far. With this
+  fit's wires: setup +0.119, hold +0.528 (COMPUTED).
 
 ## DE10 (Quartus 17.0.2 Lite)
 

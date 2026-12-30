@@ -816,7 +816,7 @@ that the clock edge lands near the middle of the data's steady window at the pin
 The PLL makes the delay in steps of one eighth of a VCO period: 42.09 ps at 2970 MHz.
 
 - At the IO96B sites of the time (`IOPLL_X63_Y0_N84`, and `N0` in a project with `DDRAM2`), `PIX_TX_PS` was 5008 ps
-  (route A: 5555 ps at `IOPLL_X106_Y53_N346`, DE25-VIDEO-INTERFACE.md section 4): half
+  (route A: 5681 ps at `IOPLL_X106_Y53_N346`, DE25-VIDEO-INTERFACE.md section 4): half
   a period (3367 ps) + 1641 ps, 119 steps, 267.75° (`de25/ip/make-ip.sh`, header comment). The plain inverted clock
   (180°) was 0.53 ns short on setup in the worst corner of an earlier compile, and 4840 ps, the figure until
   2026-12-06, missed setup by 0.018 ns at `N0` (same comment).
